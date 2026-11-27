@@ -1183,6 +1183,8 @@ body {
 
 .stacked-comment-actions {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -1602,12 +1604,24 @@ body {
 .comment-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
+/* Alternate actions (Discuss, Delete, Summarize) sit after Save/Cancel,
+   set apart by a small extra gap. */
+.comment-actions-alt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+}
+
+.save-hint {
+  margin-left: auto;
+}
+
 .shortcut-hint {
-  margin-right: auto;
   color: var(--text-secondary);
   font-size: 11px;
 }

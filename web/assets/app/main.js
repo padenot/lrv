@@ -12518,27 +12518,29 @@ var CommentsUIMethods = class {
 			attrs: { hidden: true }
 		});
 		const actions = el("div", { className: "comment-actions" }, [
-			el("span", {
-				className: "shortcut-hint",
-				text: `${modKey}+Enter to save`
+			el("button", {
+				className: "btn-primary save-btn",
+				text: "Save"
 			}),
-			existingComment ? el("button", {
-				className: "btn-danger delete-btn",
-				text: "Delete"
-			}) : null,
 			el("button", {
 				className: "btn-secondary cancel-btn",
 				text: "Cancel"
 			}),
-			discuss ? el("span", {
-				className: "shortcut-hint discuss-hint",
-				text: `${modKey}+Alt+Enter to discuss`
-			}) : null,
-			discuss,
-			summarize,
-			el("button", {
-				className: "btn-primary save-btn",
-				text: "Save"
+			el("div", { className: "comment-actions-alt" }, [
+				existingComment ? el("button", {
+					className: "btn-danger delete-btn",
+					text: "Delete"
+				}) : null,
+				discuss,
+				discuss ? el("span", {
+					className: "shortcut-hint discuss-hint",
+					text: `${modKey}+Alt+Enter to discuss`
+				}) : null,
+				summarize
+			]),
+			el("span", {
+				className: "shortcut-hint save-hint",
+				text: `${modKey}+Enter to save`
 			})
 		]);
 		domNode.appendChild(title);
@@ -14697,9 +14699,9 @@ var StackedViewMethods = class {
 			} else if (event.key === "Escape") reset();
 		});
 		form.append(ta, error, el("div", { className: "stacked-comment-actions" }, [
-			discussion ? summarize : discuss,
 			save,
-			cancel
+			cancel,
+			el("div", { className: "comment-actions-alt" }, [discussion ? summarize : discuss])
 		]));
 		if (firstRender) queueMicrotask(() => {
 			if (this.stackedDraft === draft && ta.isConnected) ta.focus();

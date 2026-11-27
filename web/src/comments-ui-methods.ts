@@ -139,18 +139,22 @@ export class CommentsUIMethods {
       : null;
     const error = el('div', { className: 'comment-error', attrs: { hidden: true } });
     const actions = el('div', { className: 'comment-actions' }, [
-      el('span', { className: 'shortcut-hint', text: `${modKey}+Enter to save` }),
-      existingComment ? el('button', { className: 'btn-danger delete-btn', text: 'Delete' }) : null,
-      el('button', { className: 'btn-secondary cancel-btn', text: 'Cancel' }),
-      discuss
-        ? el('span', {
-            className: 'shortcut-hint discuss-hint',
-            text: `${modKey}+Alt+Enter to discuss`,
-          })
-        : null,
-      discuss,
-      summarize,
       el('button', { className: 'btn-primary save-btn', text: 'Save' }),
+      el('button', { className: 'btn-secondary cancel-btn', text: 'Cancel' }),
+      el('div', { className: 'comment-actions-alt' }, [
+        existingComment
+          ? el('button', { className: 'btn-danger delete-btn', text: 'Delete' })
+          : null,
+        discuss,
+        discuss
+          ? el('span', {
+              className: 'shortcut-hint discuss-hint',
+              text: `${modKey}+Alt+Enter to discuss`,
+            })
+          : null,
+        summarize,
+      ]),
+      el('span', { className: 'shortcut-hint save-hint', text: `${modKey}+Enter to save` }),
     ]);
     domNode.appendChild(title);
     domNode.appendChild(textarea);

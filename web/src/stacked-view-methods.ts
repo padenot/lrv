@@ -858,9 +858,9 @@ export class StackedViewMethods {
       ta,
       error,
       el('div', { className: 'stacked-comment-actions' }, [
-        discussion ? summarize : discuss,
         save,
         cancel,
+        el('div', { className: 'comment-actions-alt' }, [discussion ? summarize : discuss]),
       ]),
     );
     // Only opening the draft should scroll it into view.
