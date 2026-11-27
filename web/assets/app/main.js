@@ -998,6 +998,77 @@ function linkifyText(text) {
 	return fragment;
 }
 //#endregion
+//#region web/src/inline-reply-form.ts
+const errorMessage = (err) => err instanceof DiscussionError && err.status === 409 ? "No agent is listening any more" : "Failed to send. Try again.";
+function openInlineReplyForm(container, options) {
+	if (container.querySelector(":scope > .inline-reply")) return;
+	const form = el("div", { className: "inline-reply" });
+	const textarea = el("textarea", {
+		className: "inline-reply-text",
+		attrs: { placeholder: options.placeholder }
+	});
+	textarea.value = options.value ?? "";
+	const error = el("div", { className: "comment-error" });
+	error.hidden = true;
+	const submit = el("button", {
+		className: "btn-primary review-note-btn",
+		text: options.submitLabel
+	});
+	const cancel = el("button", {
+		className: "btn-secondary review-note-btn",
+		text: "Cancel"
+	});
+	const controls = el("div", { className: "inline-reply-actions" }, [submit, cancel]);
+	const close = () => {
+		form.remove();
+		options.onLayout();
+		options.onClose?.();
+	};
+	const send = async () => {
+		const text = textarea.value.trim();
+		if (!text || submit.disabled) {
+			textarea.focus();
+			return;
+		}
+		submit.disabled = true;
+		error.hidden = true;
+		try {
+			await options.onSubmit(text);
+			close();
+		} catch (err) {
+			error.textContent = errorMessage(err);
+			error.hidden = false;
+			submit.disabled = false;
+			options.onLayout();
+		}
+	};
+	submit.addEventListener("click", (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		send();
+	});
+	cancel.addEventListener("click", (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		close();
+	});
+	textarea.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			close();
+		} else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+			event.preventDefault();
+			event.stopPropagation();
+			send();
+		}
+	});
+	form.append(textarea, error, controls);
+	container.appendChild(form);
+	options.onLayout();
+	textarea.focus();
+}
+//#endregion
 //#region web/src/discussion-methods.ts
 var DiscussionMethods = class {
 	deleteDiscussion(root) {
@@ -1056,78 +1127,27 @@ var DiscussionMethods = class {
 			box.appendChild(node);
 		}
 		const reply = el("button", {
-			className: "btn-primary discussion-reply-btn",
+			className: "btn-primary review-note-btn discussion-reply-btn",
 			text: "Reply"
 		});
-		reply.addEventListener("click", () => {
-			if (box.querySelector(".discussion-reply")) return;
-			const form = el("div", { className: "discussion-reply" });
-			const textarea = el("textarea", {
-				className: "discussion-reply-text",
-				attrs: { placeholder: "Follow up with the agent..." }
-			});
-			const controls = el("div", { className: "discussion-reply-actions" });
-			const send = el("button", {
-				className: "btn-primary",
-				text: "Send"
-			});
-			const cancel = el("button", {
-				className: "btn-secondary",
-				text: "Cancel"
-			});
-			const error = el("div", { className: "comment-error" });
-			error.hidden = true;
-			const resize = () => {
-				box.dispatchEvent(new Event("discussion-layout"));
-				box.scrollTop = box.scrollHeight;
-			};
-			const close = () => {
-				form.remove();
-				reply.hidden = false;
-				resize();
-			};
-			const submit = async () => {
-				const body = textarea.value.trim();
-				if (!body || send.disabled) {
-					textarea.focus();
-					return;
-				}
-				send.disabled = true;
-				error.hidden = true;
-				try {
-					await this.discussionManager.send({
-						thread_id: root.id,
-						body
-					});
-				} catch (err) {
-					error.textContent = err instanceof DiscussionError && err.status === 409 ? "No agent is listening any more" : "Failed to send discussion";
-					error.hidden = false;
-					send.disabled = false;
-					resize();
-				}
-			};
-			send.addEventListener("click", () => void submit());
-			cancel.addEventListener("click", close);
-			textarea.addEventListener("keydown", (event) => {
-				if (event.key === "Escape") {
-					event.preventDefault();
-					event.stopPropagation();
-					close();
-				} else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-					event.preventDefault();
-					submit();
-				}
-			});
-			controls.append(send, cancel);
-			form.append(textarea, error, controls);
-			box.appendChild(form);
-			reply.hidden = true;
-			resize();
-			textarea.focus();
-		});
 		const actions = el("div", { className: "discussion-actions" });
+		const layout = () => {
+			box.dispatchEvent(new Event("discussion-layout"));
+			box.scrollTop = box.scrollHeight;
+		};
+		reply.addEventListener("click", () => openInlineReplyForm(actions, {
+			submitLabel: "Reply",
+			placeholder: "Follow up with the agent...",
+			onSubmit: async (body) => {
+				await this.discussionManager.send({
+					thread_id: root.id,
+					body
+				});
+			},
+			onLayout: layout
+		}));
 		const deleteButton = el("button", {
-			className: "btn-danger discussion-delete-btn",
+			className: "btn-danger review-note-btn discussion-delete-btn",
 			text: "Delete"
 		});
 		const deleteError = el("div", { className: "comment-error" });
@@ -1145,7 +1165,7 @@ var DiscussionMethods = class {
 			}
 		});
 		const convert = el("button", {
-			className: "btn-secondary discussion-convert-btn",
+			className: "btn-secondary review-note-btn discussion-convert-btn",
 			text: "Convert"
 		});
 		convert.addEventListener("click", () => {
@@ -1171,7 +1191,7 @@ function startLiveEvents(app) {
 	const merge = () => {
 		timer = null;
 		if (!pending) return;
-		if (document.querySelector(".review-note-reply, .discussion-reply")) {
+		if (document.querySelector(".inline-reply")) {
 			timer = setTimeout(merge, 500);
 			return;
 		}
@@ -12716,7 +12736,7 @@ var ReviewNoteMethods = class {
 				file: note.file,
 				line: note.line,
 				side: note.side,
-				height: () => this.reviewNoteHeightPx(acceptedBody(note)) + (node.querySelector(".review-note-reply") ? 200 : 0) + (node.querySelector(".review-note-original:not([hidden])") ? this.reviewNoteHeightPx(note.body) : 0),
+				height: () => this.reviewNoteHeightPx(acceptedBody(note)) + (node.querySelector(".inline-reply") ? 200 : 0) + (node.querySelector(".review-note-original:not([hidden])") ? this.reviewNoteHeightPx(note.body) : 0),
 				hover: acceptedBody(note),
 				node
 			};
@@ -12730,7 +12750,7 @@ var ReviewNoteMethods = class {
 				hover: discussion.body,
 				height: () => {
 					const entries = Array.from(node.querySelectorAll(".discussion-body")).reduce((total, body) => total + this.reviewNoteHeightPx(body.textContent || "") - 48, 0);
-					return Math.min(460, 52 + entries + (node.querySelector(".discussion-reply") ? 200 : 0));
+					return Math.min(460, 52 + entries + (node.querySelector(".inline-reply") ? 200 : 0));
 				},
 				discussion: true
 			};
@@ -12961,88 +12981,33 @@ var ReviewNoteMethods = class {
 		edit.addEventListener("click", (event) => {
 			event.preventDefault();
 			event.stopPropagation();
-			if (actions.querySelector(".review-note-reply")) return;
 			const targetEditor = this.isStacked ? null : note.side === "old" ? this.editor?.getOriginalEditor() : this.editor?.getModifiedEditor();
 			const scrollTop = targetEditor?.getScrollTop();
-			const restoreScroll = () => {
-				if (targetEditor && scrollTop !== void 0) targetEditor.setScrollTop(scrollTop);
-			};
-			const form = el("div", { className: "review-note-reply" });
-			const textarea = el("textarea", { className: "review-note-reply-text" });
-			textarea.value = acceptedBody(note);
-			const controls = el("div", { className: "review-note-reply-actions" });
-			const accept = el("button", {
-				className: "btn-primary review-note-btn",
-				text: "Accept"
-			});
-			const cancel = el("button", {
-				className: "btn-secondary review-note-btn",
-				text: "Cancel"
-			});
-			const save = () => {
-				const text = textarea.value.trim();
-				if (!text) {
-					textarea.focus();
-					return;
-				}
-				this.reviewNoteManager.updateNote(note, {
+			openInlineReplyForm(actions, {
+				submitLabel: "Accept",
+				value: acceptedBody(note),
+				onSubmit: (text) => this.reviewNoteManager.updateNote(note, {
 					disposition: "accepted",
 					accepted_body: text
-				});
-				restoreScroll();
-			};
-			accept.addEventListener("click", save);
-			textarea.addEventListener("keydown", (event) => {
-				if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-					event.preventDefault();
-					event.stopPropagation();
-					save();
+				}),
+				onLayout: () => actions.closest(".review-note")?.dispatchEvent(new Event("note-layout")),
+				onClose: () => {
+					if (targetEditor && scrollTop !== void 0) targetEditor.setScrollTop(scrollTop);
 				}
 			});
-			cancel.addEventListener("click", () => {
-				form.remove();
-				actions.closest(".review-note")?.dispatchEvent(new Event("note-layout"));
-				restoreScroll();
-			});
-			controls.append(accept, cancel);
-			form.append(textarea, controls);
-			actions.appendChild(form);
-			actions.closest(".review-note")?.dispatchEvent(new Event("note-layout"));
-			textarea.focus();
 		});
 		return edit;
 	}
 	showReviewNoteReplyForm(actions, note, discuss = false) {
-		if (actions.querySelector(".review-note-reply")) return;
-		const form = el("div", { className: "review-note-reply" });
-		const textarea = el("textarea", {
-			className: "review-note-reply-text",
-			attrs: { placeholder: discuss ? "Question about this note..." : "Reply to this note..." }
-		});
-		const controls = el("div", { className: "review-note-reply-actions" });
-		const save = el("button", {
-			className: "btn-primary review-note-btn",
-			text: discuss ? "Discuss" : "Reply"
-		});
-		const error = el("div", { className: "comment-error" });
-		error.hidden = true;
-		const cancel = el("button", {
-			className: "btn-secondary review-note-btn",
-			text: "Cancel"
-		});
-		save.addEventListener("click", async (event) => {
-			event.preventDefault();
-			event.stopPropagation();
-			const reply = textarea.value.trim();
-			if (!reply) {
-				textarea.focus();
-				return;
-			}
-			if (save.disabled) return;
-			save.disabled = true;
-			error.hidden = true;
-			try {
-				if (discuss) await this.discussionManager.send({
+		openInlineReplyForm(actions, {
+			submitLabel: discuss ? "Discuss" : "Reply",
+			placeholder: discuss ? "Question about this note..." : "Reply to this note...",
+			onSubmit: async (reply) => {
+				if (!discuss) {
+					this.addReviewNoteReply(note, reply);
+					return;
+				}
+				await this.discussionManager.send({
 					file: note.file,
 					line: note.line,
 					side: note.side,
@@ -13050,24 +13015,9 @@ var ReviewNoteMethods = class {
 					...note.commit_idx === void 0 ? {} : { commit_idx: note.commit_idx },
 					note: replyTarget(note)
 				});
-				else this.addReviewNoteReply(note, reply);
-				form.remove();
-			} catch (err) {
-				error.textContent = err instanceof DiscussionError && err.status === 409 ? "No agent is listening any more" : "Failed to send discussion. Try again.";
-				error.hidden = false;
-			} finally {
-				save.disabled = false;
-			}
+			},
+			onLayout: () => actions.closest(".review-note")?.dispatchEvent(new Event("note-layout"))
 		});
-		cancel.addEventListener("click", (event) => {
-			event.preventDefault();
-			event.stopPropagation();
-			form.remove();
-		});
-		controls.append(save, cancel);
-		form.append(error, textarea, controls);
-		actions.appendChild(form);
-		textarea.focus();
 	}
 	addReviewNoteReply(note, reply) {
 		const comment = {

@@ -101,8 +101,8 @@ for (const stacked of [false, true]) {
           await expect(page.locator('.submit-review-modal')).not.toContainText('Host note');
           await page.locator('.cancel-submit-btn').click();
           await host.locator('button', { hasText: 'Reply' }).click();
-          await host.locator('.review-note-reply-text').fill('A real reply');
-          await host.locator('.review-note-reply button', { hasText: 'Reply' }).click();
+          await host.locator('.inline-reply-text').fill('A real reply');
+          await host.locator('.inline-reply button', { hasText: 'Reply' }).click();
           const comments = await page.evaluate(() => window.__APP!.commentManager.getComments());
           expect(comments).toMatchObject([
             {

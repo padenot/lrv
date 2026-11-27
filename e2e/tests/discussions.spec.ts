@@ -153,10 +153,10 @@ for (const stacked of [false, true]) {
       await expect(page.locator('#agent-status')).toHaveText('Connected');
       const thread = page.locator('.discussion');
       await thread.locator('.discussion-reply-btn').click();
-      const replyText = thread.locator('.discussion-reply-text');
+      const replyText = thread.locator('.inline-reply-text');
       await expect(replyText).toBeVisible();
       if (!stacked) {
-        const formBounds = await thread.locator('.discussion-reply').boundingBox();
+        const formBounds = await thread.locator('.inline-reply').boundingBox();
         const zoneBounds = await page.locator('.review-note-zone:has(.discussion)').boundingBox();
         expect(formBounds!.y).toBeGreaterThanOrEqual(zoneBounds!.y);
         expect(formBounds!.y + formBounds!.height).toBeLessThanOrEqual(
@@ -406,7 +406,7 @@ for (const stacked of [false, true]) {
       await expect(challenged.locator('.review-note-reply-btn')).toBeHidden();
       await expect(challenged).toHaveAttribute('data-identity', 'same-note');
       await challenged.locator('.discuss-btn').click();
-      const noteForm = challenged.locator('.review-note-reply');
+      const noteForm = challenged.locator('.inline-reply');
       await noteForm.locator('textarea').fill('Why does this need changing?');
       await page.route('**/api/discussions', (route) =>
         route.request().method() === 'POST' ? route.fulfill({ status: 409 }) : route.continue(),

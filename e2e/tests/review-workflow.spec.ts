@@ -1112,8 +1112,8 @@ test.describe('Review Workflow E2E', () => {
     await expect(note.locator('button', { hasText: 'Accept' })).toHaveCount(1);
     await expect(note.locator('button', { hasText: 'Ignore' })).toHaveCount(1);
     await note.locator('button', { hasText: 'Reply' }).click();
-    await note.locator('.review-note-reply-text').fill('Because of the cache.');
-    await note.locator('.review-note-reply button', { hasText: 'Reply' }).click();
+    await note.locator('.inline-reply-text').fill('Because of the cache.');
+    await note.locator('.inline-reply button', { hasText: 'Reply' }).click();
     await page.locator('.review-note').nth(1).locator('button', { hasText: 'Accept' }).click();
     await page.locator('#publish-commit').click();
     const dialog = page.locator('.publish-dialog');
@@ -1401,8 +1401,8 @@ test.describe('Review Workflow E2E', () => {
     await openStackedView(page);
     const first = page.locator('.review-note', { hasText: 'The first note.' });
     await first.locator('button', { hasText: 'Reply' }).click();
-    await first.locator('.review-note-reply-text').fill('Answering the first.');
-    await first.locator('.review-note-reply button', { hasText: 'Reply' }).click();
+    await first.locator('.inline-reply-text').fill('Answering the first.');
+    await first.locator('.inline-reply button', { hasText: 'Reply' }).click();
 
     const reply = page.locator('.stacked-comment-reply');
     await expect(reply).toContainText('Reply to Author');

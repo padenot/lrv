@@ -99,7 +99,7 @@ for (const stacked of [false, true]) {
       expect(await add([first])).toEqual({ added: 0, skipped: 1 });
       await expect(page.getByText(first.body, { exact: true })).toHaveCount(1);
       await page.locator('.review-note button', { hasText: 'Reply' }).click();
-      const reply = page.locator('.review-note-reply-text');
+      const reply = page.locator('.inline-reply-text');
       await reply.fill('Keep this draft');
       const second = { ...first, id: 'second', body: 'Second live note' };
       expect(await add([second], true)).toEqual({ added: 1, skipped: 0 });
@@ -110,7 +110,7 @@ for (const stacked of [false, true]) {
       await page.waitForTimeout(750);
       await expect(reply).toHaveValue('Keep this draft');
       await expect(page.getByText(second.body, { exact: true })).toHaveCount(0);
-      await page.locator('.review-note-reply button', { hasText: 'Reply' }).click();
+      await page.locator('.inline-reply button', { hasText: 'Reply' }).click();
       await expect(page.getByText(second.body, { exact: true })).toBeVisible();
       await expect(page.locator('#comment-count')).toHaveText('1');
       await page.locator('.review-note').first().locator('button', { hasText: 'Accept' }).click();
