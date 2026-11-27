@@ -2365,8 +2365,15 @@ body:not(.agent-attached) .discuss-hint {
 
 .discussion-actions {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 6px;
+}
+
+/* Delete ends the thread for good, so it is set apart from Reply/Convert. */
+.discussion-delete-btn {
+  margin-left: 8px;
 }
 
 .discussion-reply {

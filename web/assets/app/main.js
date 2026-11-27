@@ -1056,7 +1056,7 @@ var DiscussionMethods = class {
 			box.appendChild(node);
 		}
 		const reply = el("button", {
-			className: "btn-secondary discussion-reply-btn",
+			className: "btn-primary discussion-reply-btn",
 			text: "Reply"
 		});
 		reply.addEventListener("click", () => {
