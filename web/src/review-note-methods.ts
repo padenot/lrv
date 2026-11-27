@@ -466,7 +466,7 @@ export class ReviewNoteMethods {
     const controls = el('div', { className: 'review-note-reply-actions' });
     const save = el('button', {
       className: 'btn-primary review-note-btn',
-      text: discuss ? 'Discuss' : 'Queue',
+      text: discuss ? 'Discuss' : 'Reply',
     });
     const error = el('div', { className: 'comment-error' });
     error.hidden = true;
@@ -475,8 +475,8 @@ export class ReviewNoteMethods {
     save.addEventListener('click', async (event) => {
       event.preventDefault();
       event.stopPropagation();
-      const instruction = textarea.value.trim();
-      if (!instruction) {
+      const reply = textarea.value.trim();
+      if (!reply) {
         textarea.focus();
         return;
       }
@@ -491,12 +491,12 @@ export class ReviewNoteMethods {
             file: note.file,
             line: note.line,
             side: note.side,
-            body: instruction,
+            body: reply,
             ...(note.commit_idx === undefined ? {} : { commit_idx: note.commit_idx }),
             note: replyTarget(note),
           });
         } else {
-          this.queueReviewNoteForAgent(note, instruction);
+          this.addReviewNoteReply(note, reply);
         }
         form.remove();
       } catch (err) {
@@ -521,12 +521,12 @@ export class ReviewNoteMethods {
     textarea.focus();
   }
 
-  private queueReviewNoteForAgent(note: ReviewNote, instruction: string) {
+  private addReviewNoteReply(note: ReviewNote, reply: string) {
     const comment: ReviewComment = {
       file: note.file,
       line: note.line,
       side: note.side,
-      body: instruction,
+      body: reply,
       in_reply_to: replyTarget(note),
     };
     this.commentManager.addComment(

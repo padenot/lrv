@@ -110,7 +110,7 @@ for (const stacked of [false, true]) {
       await page.waitForTimeout(750);
       await expect(reply).toHaveValue('Keep this draft');
       await expect(page.getByText(second.body, { exact: true })).toHaveCount(0);
-      await page.locator('.review-note-reply button', { hasText: 'Queue' }).click();
+      await page.locator('.review-note-reply button', { hasText: 'Reply' }).click();
       await expect(page.getByText(second.body, { exact: true })).toBeVisible();
       await expect(page.locator('#comment-count')).toHaveText('1');
       await page.locator('.review-note').first().locator('button', { hasText: 'Accept' }).click();

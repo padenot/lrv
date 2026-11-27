@@ -445,7 +445,7 @@ for (const stacked of [false, true]) {
       await expect(challenged.locator('.review-note-reply-btn')).toBeVisible({ timeout: 10000 });
       await challenged.locator('.review-note-reply-btn').click();
       await noteForm.locator('textarea').fill('A real reply');
-      await noteForm.locator('button', { hasText: 'Queue' }).click();
+      await noteForm.locator('button', { hasText: 'Reply' }).click();
       await expect(page.locator('#comment-count')).toHaveText('3');
       const replyComment = await page.evaluate(() =>
         window.__APP!.commentManager.getComments().at(-1),

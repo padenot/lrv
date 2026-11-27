@@ -102,7 +102,7 @@ for (const stacked of [false, true]) {
           await page.locator('.cancel-submit-btn').click();
           await host.locator('button', { hasText: 'Reply' }).click();
           await host.locator('.review-note-reply-text').fill('A real reply');
-          await host.locator('button', { hasText: 'Queue' }).click();
+          await host.locator('.review-note-reply button', { hasText: 'Reply' }).click();
           const comments = await page.evaluate(() => window.__APP!.commentManager.getComments());
           expect(comments).toMatchObject([
             {

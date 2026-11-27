@@ -13020,7 +13020,7 @@ var ReviewNoteMethods = class {
 		const controls = el("div", { className: "review-note-reply-actions" });
 		const save = el("button", {
 			className: "btn-primary review-note-btn",
-			text: discuss ? "Discuss" : "Queue"
+			text: discuss ? "Discuss" : "Reply"
 		});
 		const error = el("div", { className: "comment-error" });
 		error.hidden = true;
@@ -13031,8 +13031,8 @@ var ReviewNoteMethods = class {
 		save.addEventListener("click", async (event) => {
 			event.preventDefault();
 			event.stopPropagation();
-			const instruction = textarea.value.trim();
-			if (!instruction) {
+			const reply = textarea.value.trim();
+			if (!reply) {
 				textarea.focus();
 				return;
 			}
@@ -13044,11 +13044,11 @@ var ReviewNoteMethods = class {
 					file: note.file,
 					line: note.line,
 					side: note.side,
-					body: instruction,
+					body: reply,
 					...note.commit_idx === void 0 ? {} : { commit_idx: note.commit_idx },
 					note: replyTarget(note)
 				});
-				else this.queueReviewNoteForAgent(note, instruction);
+				else this.addReviewNoteReply(note, reply);
 				form.remove();
 			} catch (err) {
 				error.textContent = err instanceof DiscussionError && err.status === 409 ? "No agent is listening any more" : "Failed to send discussion. Try again.";
@@ -13067,12 +13067,12 @@ var ReviewNoteMethods = class {
 		actions.appendChild(form);
 		textarea.focus();
 	}
-	queueReviewNoteForAgent(note, instruction) {
+	addReviewNoteReply(note, reply) {
 		const comment = {
 			file: note.file,
 			line: note.line,
 			side: note.side,
-			body: instruction,
+			body: reply,
 			in_reply_to: replyTarget(note)
 		};
 		this.commentManager.addComment(note.commit_idx === void 0 ? comment : {

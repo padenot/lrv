@@ -1113,7 +1113,7 @@ test.describe('Review Workflow E2E', () => {
     await expect(note.locator('button', { hasText: 'Ignore' })).toHaveCount(1);
     await note.locator('button', { hasText: 'Reply' }).click();
     await note.locator('.review-note-reply-text').fill('Because of the cache.');
-    await note.locator('button', { hasText: 'Queue' }).click();
+    await note.locator('.review-note-reply button', { hasText: 'Reply' }).click();
     await page.locator('.review-note').nth(1).locator('button', { hasText: 'Accept' }).click();
     await page.locator('#publish-commit').click();
     const dialog = page.locator('.publish-dialog');
