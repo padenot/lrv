@@ -1159,33 +1159,9 @@ body {
 }
 
 .stacked-comment-form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   width: min(calc(80ch - 2px), 100%);
   min-width: 0;
   box-sizing: border-box;
-}
-
-.stacked-comment-ta {
-  width: 100%;
-  min-width: 0;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  border-radius: 0;
-  padding: 6px 8px;
-  font: inherit;
-  font-size: 12px;
-  resize: vertical;
-  box-sizing: border-box;
-}
-
-.stacked-comment-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .stacked-comment-box {
@@ -1217,12 +1193,6 @@ body {
   display: flex;
   gap: 6px;
   margin-top: 2px;
-}
-
-.stacked-comment-del,
-.stacked-comment-edit {
-  font-size: 11px;
-  padding: 2px 6px;
 }
 
 #toggle-stacked.active {
@@ -1489,11 +1459,6 @@ body {
   border-top: 1px solid color-mix(in srgb, var(--accent-color), transparent 72%);
 }
 
-.review-note-btn {
-  padding: 4px 9px;
-  font-size: 11px;
-}
-
 .review-note-status {
   color: var(--text-primary);
   font-size: 11px;
@@ -1517,35 +1482,52 @@ body {
   color: var(--text-secondary);
 }
 
-/* Shared by note replies, note edits and discussion follow-ups. */
-.inline-reply {
-  flex-basis: 100%;
+/* The shared comment form (comment-form.ts): new comments, edits, note
+   replies and discussion follow-ups, in both views. */
+.comment-form {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
-.inline-reply-text {
+.comment-form h3 {
+  font-size: 13px;
+}
+
+.comment-form-text {
   width: 100%;
+  min-width: 0;
   min-height: 70px;
   box-sizing: border-box;
   background: var(--bg-primary);
   color: var(--text-primary);
   border: 1px solid color-mix(in srgb, var(--accent-color), var(--border-color) 45%);
-  border-radius: 4px;
+  border-radius: 0;
   padding: 6px 8px;
   font-family: var(--font-sans);
   font-size: 12px;
   resize: vertical;
 }
 
-.inline-reply .comment-error {
+.comment-form-autogrow {
+  resize: none;
+  overflow: hidden;
+}
+
+.comment-form .comment-error {
   margin-bottom: 0;
 }
 
-.inline-reply-actions {
+.comment-form-actions {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.inline-reply {
+  flex-basis: 100%;
 }
 
 .stacked-review-note-row .stacked-review-note-cell {
@@ -1585,11 +1567,6 @@ body {
   border-radius: 4px;
 }
 
-.inline-comment-box h3 {
-  font-size: 13px;
-  margin-bottom: 8px;
-}
-
 .comment-textarea {
   width: 100%;
   min-width: 0;
@@ -1605,13 +1582,6 @@ body {
   resize: none;
   overflow: hidden;
   box-sizing: border-box;
-}
-
-.comment-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 /* Alternate actions (Discuss, Delete, Summarize) sit after Save/Cancel,

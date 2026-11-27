@@ -2,7 +2,7 @@ import { el } from './dom';
 import { appendLinkifiedText } from './linkify';
 import { commentEndLine, commentLineLabel } from './comments';
 import type { Discussion } from './discussions';
-import { openInlineReplyForm } from './inline-reply-form';
+import { openInlineReplyForm } from './comment-form';
 import type { AppContext } from './types/app';
 
 export class DiscussionMethods {
@@ -69,7 +69,7 @@ export class DiscussionMethods {
       box.appendChild(node);
     }
     const reply = el('button', {
-      className: 'btn-primary review-note-btn discussion-reply-btn',
+      className: 'btn-primary discussion-reply-btn',
       text: 'Reply',
     });
     const actions = el('div', { className: 'discussion-actions' });
@@ -88,7 +88,7 @@ export class DiscussionMethods {
       }),
     );
     const deleteButton = el('button', {
-      className: 'btn-danger review-note-btn discussion-delete-btn',
+      className: 'btn-danger discussion-delete-btn',
       text: 'Delete',
     });
     const deleteError = el('div', { className: 'comment-error' });
@@ -107,7 +107,7 @@ export class DiscussionMethods {
       }
     });
     const convert = el('button', {
-      className: 'btn-secondary review-note-btn discussion-convert-btn',
+      className: 'btn-secondary discussion-convert-btn',
       text: 'Convert',
     });
     convert.addEventListener('click', () => {

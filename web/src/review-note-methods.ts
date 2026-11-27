@@ -1,5 +1,5 @@
 import type { Discussion } from './discussions';
-import { openInlineReplyForm } from './inline-reply-form';
+import { openInlineReplyForm } from './comment-form';
 import type { CommentLine } from './comments';
 import { el } from './dom';
 import { appendLinkifiedText } from './linkify';
@@ -288,7 +288,7 @@ export class ReviewNoteMethods {
       original.hidden = true;
       appendLinkifiedText(original, note.body);
       const toggle = el('button', {
-        className: 'btn-secondary review-note-btn',
+        className: 'btn-secondary',
         text: 'Show original',
       });
       toggle.addEventListener('click', () => {
@@ -320,7 +320,7 @@ export class ReviewNoteMethods {
 
     const foreignHost = isForeignHostNote(note, this.context.own_revisions);
     const reply = el('button', {
-      className: `btn-secondary review-note-btn${foreignHost ? '' : ' review-note-reply-btn'}`,
+      className: `btn-secondary${foreignHost ? '' : ' review-note-reply-btn'}`,
       text: 'Reply',
     });
     reply.addEventListener('click', (event) => {
@@ -346,7 +346,7 @@ export class ReviewNoteMethods {
               : 'Ignored',
         }),
       );
-      const undo = el('button', { className: 'btn-secondary review-note-btn', text: 'Undo' });
+      const undo = el('button', { className: 'btn-secondary', text: 'Undo' });
       undo.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -363,7 +363,7 @@ export class ReviewNoteMethods {
       return actions;
     }
 
-    const accept = el('button', { className: 'btn-primary review-note-btn', text: 'Accept' });
+    const accept = el('button', { className: 'btn-primary', text: 'Accept' });
     accept.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -371,7 +371,7 @@ export class ReviewNoteMethods {
     });
 
     const discuss = el('button', {
-      className: 'btn-secondary review-note-btn discuss-btn',
+      className: 'btn-secondary discuss-btn',
       text: 'Discuss',
     });
     discuss.addEventListener('click', (event) => {
@@ -380,7 +380,7 @@ export class ReviewNoteMethods {
       this.showReviewNoteReplyForm(actions, note, true);
     });
 
-    const ignore = el('button', { className: 'btn-secondary review-note-btn', text: 'Ignore' });
+    const ignore = el('button', { className: 'btn-secondary', text: 'Ignore' });
     ignore.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -396,7 +396,7 @@ export class ReviewNoteMethods {
   }
 
   private buildReviewNoteEditButton(actions: HTMLElement, note: ReviewNote) {
-    const edit = el('button', { className: 'btn-secondary review-note-btn', text: 'Edit' });
+    const edit = el('button', { className: 'btn-secondary', text: 'Edit' });
     edit.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();

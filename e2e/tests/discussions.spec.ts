@@ -92,7 +92,7 @@ for (const stacked of [false, true]) {
       if (stacked) {
         await page.locator('#toggle-stacked').click();
       }
-      const textarea = page.locator(stacked ? '.stacked-comment-ta' : '.comment-textarea');
+      const textarea = page.locator('.comment-form-text');
       const button = page.locator('.discuss-btn');
       await open();
       await textarea.fill('First discussion');
@@ -153,7 +153,7 @@ for (const stacked of [false, true]) {
       await expect(page.locator('#agent-status')).toHaveText('Connected');
       const thread = page.locator('.discussion');
       await thread.locator('.discussion-reply-btn').click();
-      const replyText = thread.locator('.inline-reply-text');
+      const replyText = thread.locator('.comment-form-text');
       await expect(replyText).toBeVisible();
       if (!stacked) {
         const formBounds = await thread.locator('.inline-reply').boundingBox();
@@ -260,7 +260,7 @@ for (const stacked of [false, true]) {
       const remaining = page.locator('.discussion');
       const form = page.locator(stacked ? '.stacked-comment-form' : '.inline-comment-box');
       const summarize = form.locator('.summarize-btn');
-      const save = form.locator(stacked ? '.stacked-comment-save' : '.save-btn');
+      const save = form.locator(stacked ? '.save-btn' : '.save-btn');
       await remaining.locator('.discussion-convert-btn').click();
       await expect(form).toBeVisible();
       await expect(form.locator('.discuss-btn')).toHaveCount(0);

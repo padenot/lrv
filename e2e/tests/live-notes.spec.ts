@@ -99,7 +99,7 @@ for (const stacked of [false, true]) {
       expect(await add([first])).toEqual({ added: 0, skipped: 1 });
       await expect(page.getByText(first.body, { exact: true })).toHaveCount(1);
       await page.locator('.review-note button', { hasText: 'Reply' }).click();
-      const reply = page.locator('.inline-reply-text');
+      const reply = page.locator('.comment-form-text');
       await reply.fill('Keep this draft');
       const second = { ...first, id: 'second', body: 'Second live note' };
       expect(await add([second], true)).toEqual({ added: 1, skipped: 0 });
