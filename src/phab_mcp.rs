@@ -106,6 +106,7 @@ fn parse_header(header: &str, body: String) -> Option<ReviewNote> {
             commit_idx: None,
             summary: false,
             discussion_id: None,
+            reply_to: None,
             read_only: false,
         })
     } else if is_general {

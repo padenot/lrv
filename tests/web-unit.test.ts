@@ -145,3 +145,23 @@ test('SQLite mirror receives the edited note body', async () => {
     globalThis.fetch = previous;
   }
 });
+
+test('only the newest note of a host thread can be replied to', () => {
+  const host = (id: string, reply_to?: string): ReviewNote => ({
+    id,
+    origin: 'host',
+    file: 'a.rs',
+    line: 3,
+    side: 'new',
+    body: id,
+    ...(reply_to ? { reply_to } : {}),
+  });
+  const notes = new ReviewNoteManager();
+  // Two threads on the same line.
+  notes.setNotes([host('first'), host('reply', 'first'), host('other'), original]);
+  const [first, reply, other, agent] = notes.getNotes();
+  assert.equal(notes.hasReply(first!), true);
+  assert.equal(notes.hasReply(reply!), false);
+  assert.equal(notes.hasReply(other!), false);
+  assert.equal(notes.hasReply(agent!), false);
+});

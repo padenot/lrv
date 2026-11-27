@@ -322,6 +322,7 @@ export class ReviewNoteMethods {
     }
 
     const foreignHost = isForeignHostNote(note, this.context.own_revisions);
+    const canReply = !this.reviewNoteManager.hasReply(note);
     const reply = el('button', {
       className: `btn-secondary${foreignHost ? '' : ' review-note-reply-btn'}`,
       text: 'Reply',
@@ -333,7 +334,9 @@ export class ReviewNoteMethods {
     });
 
     if (foreignHost) {
-      actions.appendChild(reply);
+      if (canReply) {
+        actions.appendChild(reply);
+      }
       return actions;
     }
 
@@ -394,7 +397,11 @@ export class ReviewNoteMethods {
     if ((note.origin ?? 'agent') === 'agent') {
       actions.appendChild(this.buildReviewNoteEditButton(actions, note));
     }
-    actions.append(ignore, reply, discuss);
+    actions.append(ignore);
+    if (canReply) {
+      actions.appendChild(reply);
+    }
+    actions.appendChild(discuss);
     return actions;
   }
 

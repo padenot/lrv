@@ -173,6 +173,7 @@ export interface AppContext {
     nextSummary(rootId: string): Promise<ReviewNote>;
     getDiscussionReplies(discussionId: string): ReviewNote[];
     removeDiscussionReplies(id: string): void;
+    hasReply(note: ReviewNote): boolean;
     getNotesForFile(file: string): ReviewNote[];
     getNotesForCommit(): ReviewNote[];
     findNote(file: string, line: number, side: Side): number;

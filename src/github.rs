@@ -188,6 +188,7 @@ fn notes_from_comments(comments: Vec<GhComment>, diffs: &[DiffResponse]) -> Vec<
             commit_idx,
             summary: false,
             discussion_id: None,
+            reply_to: None,
             read_only: false,
         });
     }

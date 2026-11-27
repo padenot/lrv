@@ -9,6 +9,7 @@ export type ReviewNote = {
   origin?: 'agent' | 'host';
   id?: string;
   discussion_id?: string;
+  reply_to?: string;
   summary?: boolean;
   file: string;
   line: CommentLine;
@@ -92,6 +93,11 @@ export class ReviewNoteManager {
 
   getNotes(): ReviewNote[] {
     return this.notes.filter((n) => !n.discussion_id);
+  }
+
+  /** Whether a note has been answered; a host thread only takes a reply to its newest note. */
+  hasReply(note: ReviewNote): boolean {
+    return note.id !== undefined && this.notes.some((other) => other.reply_to === note.id);
   }
 
   getNotesForFile(file: string): ReviewNote[] {
