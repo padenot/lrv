@@ -13834,7 +13834,7 @@ var PublishDialogMethods = class {
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({
 							revision: revision.id,
-							comments: plainComments,
+							comments,
 							overall_comment: tabState.overall,
 							action: tabState.action
 						})

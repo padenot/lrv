@@ -159,10 +159,18 @@ struct TransactionData {
 #[derive(Debug, Deserialize)]
 struct CommentData {
     id: serde_json::Value,
+    phid: Option<String>,
     #[serde(rename = "authorPHID")]
     author_phid: Option<String>,
     removed: Option<bool>,
     content: CommentContent,
+}
+
+impl CommentData {
+    /// The comment's PHID, which a reply to it names, else its numeric id.
+    fn note_id(&self) -> String {
+        self.phid.clone().unwrap_or_else(|| self.id.to_string())
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -456,7 +464,7 @@ impl PhabricatorClient {
                 .or(transaction.author_phid.as_ref());
             notes.push(ReviewNote {
                 origin: NoteOrigin::Host,
-                id: Some(comment.id.to_string()),
+                id: Some(comment.note_id()),
                 file: file_path.to_string(),
                 line: line.clone(),
                 side,
@@ -492,7 +500,7 @@ impl PhabricatorClient {
                 .as_ref()
                 .or(transaction.author_phid.as_ref());
             notes.push(ReviewNote::overall(
-                Some(comment.id.to_string()),
+                Some(comment.note_id()),
                 body.to_string(),
                 author_phid.and_then(|phid| users.get(phid).cloned()),
                 None,
@@ -542,7 +550,8 @@ pub struct FileBlobs {
 /// changes are left out, as no inline comment can anchor to them.
 pub type DiffBlobs = HashMap<String, FileBlobs>;
 
-/// An inline comment to publish: `length` is the number of lines it covers.
+/// An inline comment to publish: `length` is the number of lines it covers. A reply names the
+/// PHID of the published inline it answers, and Phabricator puts it on that inline's lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InlineDraft {
     pub file: String,
@@ -550,6 +559,7 @@ pub struct InlineDraft {
     pub line: usize,
     pub length: usize,
     pub body: String,
+    pub reply_to: Option<String>,
 }
 
 /// Everything to publish on one revision.
@@ -585,12 +595,20 @@ pub fn build_revision_publish(
             CommentLine::Single(line) => (line, 1),
             CommentLine::Range((start, end)) => (start, end - start + 1),
         };
+        // Only inline comments imported from Phabricator have a comment PHID as their id.
+        let reply_to = comment
+            .in_reply_to
+            .as_ref()
+            .and_then(|note| note.id.as_ref())
+            .filter(|id| id.starts_with("PHID-XCMT-"))
+            .cloned();
         revision.inlines.push(InlineDraft {
             file: comment.file.clone(),
             is_new_file: comment.side == Side::New,
             line,
             length,
             body: comment.body.clone(),
+            reply_to,
         });
     }
     if let Some(overall) = overall_comment.filter(|s| !s.trim().is_empty()) {
@@ -971,9 +989,13 @@ impl PhabricatorClient {
             }
         };
         for inline in &publish.inlines {
-            push(
-                "inline",
-                vec![
+            let values = match &inline.reply_to {
+                // A reply may not name a location: it goes on the lines of the inline it answers.
+                Some(phid) => vec![
+                    ("content", inline.body.clone()),
+                    ("replyToCommentPHID", phid.clone()),
+                ],
+                None => vec![
                     ("diff", diff_id.to_string()),
                     ("path", inline.file.clone()),
                     ("line", inline.line.to_string()),
@@ -981,7 +1003,8 @@ impl PhabricatorClient {
                     ("isNewFile", u8::from(inline.is_new_file).to_string()),
                     ("content", inline.body.clone()),
                 ],
-            );
+            };
+            push("inline", values);
         }
         if let Some(comment) = &publish.comment {
             push("comment", vec![("", comment.clone())]);
@@ -1971,9 +1994,21 @@ mod tests {
         validation.client = Some(PhabricatorClient::new(base, "test-token".into()).unwrap());
         publisher.validation.set(validation).ok().unwrap();
         publisher.published.lock().await.clear();
+        let reply = Comment {
+            body: "Agreed.".into(),
+            in_reply_to: Some(ReplyTarget {
+                origin: crate::types::NoteOrigin::Host,
+                id: Some("PHID-XCMT-parent".into()),
+                author: Some("alice".into()),
+                body: "Why?".into(),
+                source_url: None,
+            }),
+            ..comment("b.rs", CommentLine::Single(2), Side::New, Some(0))
+        };
         let comments = vec![
             comment("a.rs", CommentLine::Range((5, 8)), Side::Old, Some(0)),
             comment("other.rs", CommentLine::Single(1), Side::New, Some(1)),
+            reply,
         ];
         let result = publisher
             .publish_revision("D123", &comments, Some("overall"), ReviewAction::Accept)
@@ -2017,10 +2052,16 @@ mod tests {
             ("transactions[0][value][length]", "4"),
             ("transactions[0][value][isNewFile]", "0"),
             ("transactions[0][value][content]", "body of a.rs"),
-            ("transactions[1][type]", "comment"),
-            ("transactions[1][value]", "changed"),
-            ("transactions[2][type]", "accept"),
-            ("transactions[2][value]", "true"),
+            ("transactions[1][type]", "inline"),
+            ("transactions[1][value][content]", "Agreed."),
+            (
+                "transactions[1][value][replyToCommentPHID]",
+                "PHID-XCMT-parent",
+            ),
+            ("transactions[2][type]", "comment"),
+            ("transactions[2][value]", "changed"),
+            ("transactions[3][type]", "accept"),
+            ("transactions[3][value]", "true"),
             ("api.token", "test-token"),
         ]
         .into_iter()
@@ -2204,7 +2245,37 @@ mod tests {
         let plan = build_revision_publish(&[address, reply], None, ReviewAction::Comment);
         assert_eq!(plan.inlines.len(), 1);
         assert_eq!(plan.inlines[0].body, "Because of the cache.");
+        // Only a Phabricator comment PHID makes a threaded reply.
+        assert_eq!(plan.inlines[0].reply_to, None);
         assert_eq!(plan.comment, None);
+    }
+
+    #[test]
+    fn host_notes_are_identified_by_comment_phid() {
+        let client =
+            super::PhabricatorClient::new("http://phab.example".into(), "t".into()).unwrap();
+        let revision: super::RevisionData =
+            serde_json::from_value(serde_json::json!({"id": 1, "fields": {}})).unwrap();
+        let comment = |phid: Option<&str>| {
+            serde_json::json!({
+                "id": 7,
+                "phid": phid,
+                "authorPHID": null,
+                "removed": false,
+                "content": {"raw": "Why?"}
+            })
+        };
+        let transaction: super::TransactionData = serde_json::from_value(serde_json::json!({
+            "type": "inline",
+            "authorPHID": null,
+            "fields": {"path": "a.rs", "line": 3, "length": 1, "isNewFile": true},
+            "comments": [comment(Some("PHID-XCMT-1")), comment(None)]
+        }))
+        .unwrap();
+        let mut notes = Vec::new();
+        client.append_inline_notes(&mut notes, &revision, &transaction, &HashMap::new(), false);
+        let ids: Vec<_> = notes.iter().map(|note| note.id.as_deref()).collect();
+        assert_eq!(ids, [Some("PHID-XCMT-1"), Some("7")]);
     }
 
     #[test]
