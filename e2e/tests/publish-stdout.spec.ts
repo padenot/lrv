@@ -45,16 +45,19 @@ test('Finish prints remaining comments and published URLs to stdout and exits', 
         },
       },
       'transaction.search': { data: [] },
-      'differential.createinline': {},
-      'differential.createcomment': {},
+      'differential.revision.edit': {},
     };
     let body = '';
     request.on('data', (data: Buffer) => {
       body += data.toString();
     });
     request.on('end', () => {
-      if (method === 'differential.createinline') {
-        inlineBodies.push(new URLSearchParams(body).get('content') ?? '');
+      if (method === 'differential.revision.edit') {
+        for (const [key, value] of new URLSearchParams(body)) {
+          if (/^transactions\[\d+\]\[value\]\[content\]$/.test(key)) {
+            inlineBodies.push(value);
+          }
+        }
       }
       response.setHeader('Content-Type', 'application/json');
       response.end(
@@ -162,8 +165,7 @@ test('Finish prints remaining comments and published URLs to stdout and exits', 
     await page.locator('#publish-commit').click();
     await page.locator('.publish-revision').click();
     await expect(page.locator('#publish-commit')).toHaveText('Published ✓');
-    expect(calls.filter((method) => method === 'differential.createinline')).toHaveLength(2);
-    expect(calls).toContain('differential.createcomment');
+    expect(calls.filter((method) => method === 'differential.revision.edit')).toHaveLength(1);
     expect(inlineBodies).toEqual(expect.arrayContaining(['Publish this', 'Edited agent finding']));
     expect(inlineBodies).not.toContain('Agent finding');
     await page.locator('#submit-review').click();
