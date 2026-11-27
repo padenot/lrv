@@ -1384,6 +1384,35 @@ test.describe('Review Workflow E2E', () => {
     await expect(page.locator('.stacked-comment-box')).toHaveCount(0);
   });
 
+  test('stacked mode shows a reply under the note it answers', async ({ page }) => {
+    await page.route('**/api/review-notes', (route) =>
+      route.fulfill({
+        json: ['first', 'second'].map((id) => ({
+          id,
+          origin: 'host',
+          file: 'test.txt',
+          line: 2,
+          side: 'new',
+          body: `The ${id} note.`,
+          author: 'Author',
+        })),
+      }),
+    );
+    await openStackedView(page);
+    const first = page.locator('.review-note', { hasText: 'The first note.' });
+    await first.locator('button', { hasText: 'Reply' }).click();
+    await first.locator('.review-note-reply-text').fill('Answering the first.');
+    await first.locator('.review-note-reply button', { hasText: 'Reply' }).click();
+
+    const reply = page.locator('.stacked-comment-reply');
+    await expect(reply).toContainText('Reply to Author');
+    await expect(reply).toContainText('Answering the first.');
+    const order = (await page.locator('.review-note, .stacked-comment-box').allTextContents()).map(
+      (text) => text.match(/The \w+ note\.|Answering the first\./)?.[0],
+    );
+    expect(order).toEqual(['The first note.', 'Answering the first.', 'The second note.']);
+  });
+
   test('stacked mode toggles between side-by-side and inline diffs', async ({ page }) => {
     await openStackedView(page);
     const toggle = page.locator('#toggle-view');

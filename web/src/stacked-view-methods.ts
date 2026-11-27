@@ -875,10 +875,15 @@ export class StackedViewMethods {
   }
 
   private buildCommentAnnotation(comment: ReviewComment, index: number) {
-    const box = el('div', { className: 'stacked-comment-box' });
+    const reply = comment.in_reply_to;
+    const box = el('div', {
+      className: reply ? 'stacked-comment-box stacked-comment-reply' : 'stacked-comment-box',
+    });
     const meta = el('div', {
       className: 'stacked-comment-meta',
-      text: `${comment.side} line ${commentLineLabel(comment)}`,
+      text: reply
+        ? `Reply${reply.author ? ` to ${reply.author}` : ''}`
+        : `${comment.side} line ${commentLineLabel(comment)}`,
     });
     const body = el('div', {
       className: 'stacked-comment-body',
@@ -931,12 +936,24 @@ export class StackedViewMethods {
 
   private stackedAnnotationsForFile(path: string): DiffLineAnnotation<StackedAnnotation>[] {
     const annotations: DiffLineAnnotation<StackedAnnotation>[] = [];
-    this.commentManager.getCommentsForFileIndexed(path).forEach(({ comment, index }) => {
+    const pushComment = ({ comment, index }: { comment: ReviewComment; index: number }) => {
       annotations.push({
         side: this.toAnnotationSide(comment.side),
         lineNumber: commentEndLine(comment),
         metadata: { kind: 'comment', comment, index },
       });
+    };
+    // Each note is followed by the replies to it, then come the other comments.
+    const comments = this.commentManager.getCommentsForFileIndexed(path);
+    const replies = new Map<string, typeof comments>();
+    const others: typeof comments = [];
+    comments.forEach((entry) => {
+      const id = entry.comment.in_reply_to?.id;
+      if (id) {
+        replies.set(id, [...(replies.get(id) ?? []), entry]);
+      } else {
+        others.push(entry);
+      }
     });
     this.reviewNoteManager.getNotesForFile(path).forEach((note) => {
       annotations.push({
@@ -944,7 +961,13 @@ export class StackedViewMethods {
         lineNumber: commentEndLine(note),
         metadata: { kind: 'review-note', note },
       });
+      if (note.id) {
+        replies.get(note.id)?.forEach(pushComment);
+        replies.delete(note.id);
+      }
     });
+    // Replies whose note is gone still show, as ordinary comments.
+    [...others, ...[...replies.values()].flat()].forEach(pushComment);
     this.discussionManager.getForFile(path).forEach((discussion) => {
       annotations.push({
         side: this.toAnnotationSide(discussion.side),

@@ -1193,6 +1193,12 @@ body {
   position: relative;
 }
 
+.stacked-comment-reply {
+  margin-left: 24px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border-color);
+}
+
 .stacked-comment-meta {
   font-size: 10px;
   color: var(--text-secondary);

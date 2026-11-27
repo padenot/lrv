@@ -14707,10 +14707,11 @@ var StackedViewMethods = class {
 		return form;
 	}
 	buildCommentAnnotation(comment, index) {
-		const box = el("div", { className: "stacked-comment-box" });
+		const reply = comment.in_reply_to;
+		const box = el("div", { className: reply ? "stacked-comment-box stacked-comment-reply" : "stacked-comment-box" });
 		const meta = el("div", {
 			className: "stacked-comment-meta",
-			text: `${comment.side} line ${commentLineLabel(comment)}`
+			text: reply ? `Reply${reply.author ? ` to ${reply.author}` : ""}` : `${comment.side} line ${commentLineLabel(comment)}`
 		});
 		const body = el("div", {
 			className: "stacked-comment-body",
@@ -14764,7 +14765,7 @@ var StackedViewMethods = class {
 	}
 	stackedAnnotationsForFile(path) {
 		const annotations = [];
-		this.commentManager.getCommentsForFileIndexed(path).forEach(({ comment, index }) => {
+		const pushComment = ({ comment, index }) => {
 			annotations.push({
 				side: this.toAnnotationSide(comment.side),
 				lineNumber: commentEndLine(comment),
@@ -14774,6 +14775,14 @@ var StackedViewMethods = class {
 					index
 				}
 			});
+		};
+		const comments = this.commentManager.getCommentsForFileIndexed(path);
+		const replies = /* @__PURE__ */ new Map();
+		const others = [];
+		comments.forEach((entry) => {
+			const id = entry.comment.in_reply_to?.id;
+			if (id) replies.set(id, [...replies.get(id) ?? [], entry]);
+			else others.push(entry);
 		});
 		this.reviewNoteManager.getNotesForFile(path).forEach((note) => {
 			annotations.push({
@@ -14784,7 +14793,12 @@ var StackedViewMethods = class {
 					note
 				}
 			});
+			if (note.id) {
+				replies.get(note.id)?.forEach(pushComment);
+				replies.delete(note.id);
+			}
 		});
+		[...others, ...[...replies.values()].flat()].forEach(pushComment);
 		this.discussionManager.getForFile(path).forEach((discussion) => {
 			annotations.push({
 				side: this.toAnnotationSide(discussion.side),
