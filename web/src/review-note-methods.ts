@@ -25,6 +25,9 @@ type InlineThread = {
   discussion?: boolean;
 };
 
+/** Space between the notes of a thread; matches `.review-note-thread` in app.css. */
+const REVIEW_NOTE_THREAD_GAP_PX = 6;
+
 export class ReviewNoteMethods {
   declare context: AppContext['context'];
   declare publishedNoteIds: Set<string>;
@@ -61,19 +64,26 @@ export class ReviewNoteMethods {
     }
 
     const notes: InlineThread[] = [
-      ...this.reviewNoteManager.getNotesForFile(file.path).map((note) => {
-        const node = this.buildReviewNoteNode(note);
+      ...this.reviewNoteManager.getThreadsForFile(file.path).map((thread) => {
+        const root = thread[0]!;
+        const node = this.buildReviewNoteThreadNode(thread);
+        const boxes = thread.length === 1 ? [node] : Array.from(node.children);
         return {
-          file: note.file,
-          line: note.line,
-          side: note.side,
+          file: root.file,
+          line: root.line,
+          side: root.side,
           height: () =>
-            this.reviewNoteHeightPx(acceptedBody(note)) +
-            (node.querySelector('.inline-reply') ? 200 : 0) +
-            (node.querySelector('.review-note-original:not([hidden])')
-              ? this.reviewNoteHeightPx(note.body)
-              : 0),
-          hover: acceptedBody(note),
+            thread.reduce(
+              (total, note, idx) =>
+                total +
+                this.reviewNoteHeightPx(acceptedBody(note)) +
+                (boxes[idx]?.querySelector('.inline-reply') ? 200 : 0) +
+                (boxes[idx]?.querySelector('.review-note-original:not([hidden])')
+                  ? this.reviewNoteHeightPx(note.body)
+                  : 0),
+              REVIEW_NOTE_THREAD_GAP_PX * (thread.length - 1),
+            ),
+          hover: thread.map(acceptedBody).join('\n\n---\n\n'),
           node,
         };
       }),
@@ -208,12 +218,13 @@ export class ReviewNoteMethods {
     container.querySelectorAll('.stacked-review-note-row').forEach((row) => row.remove());
 
     this.files.forEach((file) => {
-      const notes = this.reviewNoteManager.getNotesForFile(file.path);
-      notes.forEach((note) => this.insertStackedReviewNote(container, note));
+      const threads = this.reviewNoteManager.getThreadsForFile(file.path);
+      threads.forEach((thread) => this.insertStackedReviewNote(container, thread));
     });
   }
 
-  private insertStackedReviewNote(container: HTMLElement, note: ReviewNote) {
+  private insertStackedReviewNote(container: HTMLElement, thread: ReviewNote[]) {
+    const note = thread[0]!;
     const table = container.querySelector<HTMLTableElement>(
       `table[data-path="${CSS.escape(note.file)}"]`,
     );
@@ -247,11 +258,25 @@ export class ReviewNoteMethods {
     const spacerCell = note.side === 'new' ? oldCell : newCell;
     noteCell.className = 'stacked-review-note-cell';
     spacerCell.className = 'stacked-review-note-spacer';
-    noteCell.appendChild(this.buildReviewNoteNode(note));
+    noteCell.appendChild(this.buildReviewNoteThreadNode(thread));
     tr.append(oldCell, newCell);
 
     const next = targetRow.nextSibling;
     body.insertBefore(tr, next ?? null);
+  }
+
+  /** A host thread's notes in one box, each keeping its own actions. */
+  buildReviewNoteThreadNode(thread: ReviewNote[]) {
+    if (thread.length === 1) {
+      return this.buildReviewNoteNode(thread[0]!);
+    }
+    const box = el('div', { className: 'review-note-thread' });
+    for (const note of thread) {
+      const node = this.buildReviewNoteNode(note);
+      node.addEventListener('note-layout', () => box.dispatchEvent(new Event('note-layout')));
+      box.appendChild(node);
+    }
+    return box;
   }
 
   buildReviewNoteNode(note: ReviewNote) {

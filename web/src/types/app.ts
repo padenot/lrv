@@ -176,6 +176,7 @@ export interface AppContext {
     hasReply(note: ReviewNote): boolean;
     getNotesForFile(file: string): ReviewNote[];
     getNotesForCommit(): ReviewNote[];
+    getThreadsForFile(file: string): ReviewNote[][];
     findNote(file: string, line: number, side: Side): number;
     onChange(listener: () => void): void;
   };

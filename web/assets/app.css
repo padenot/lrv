@@ -1485,8 +1485,34 @@ button.overview-location {
   pointer-events: auto;
 }
 
-.review-note-zone > .review-note {
+.review-note-zone > .review-note,
+.review-note-zone > .review-note-thread {
   width: calc(100% - 24px);
+}
+
+.review-note-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: calc(100% - 8px);
+  margin: 4px 12px;
+  overflow: auto;
+}
+
+.review-note-thread > .review-note {
+  flex-shrink: 0;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+}
+
+.review-note-thread > .review-note + .review-note {
+  margin-left: 24px;
+}
+
+/* Like a lone note, the thread fills its view zone. */
+.review-note-zone .review-note-thread > .review-note:last-child {
+  flex-grow: 1;
 }
 
 .review-note * {
@@ -1630,6 +1656,19 @@ button.overview-location {
 .stacked-review-note-row .review-note {
   height: auto;
   margin: 8px 0;
+}
+
+.stacked-review-note-row .review-note-thread {
+  height: auto;
+  margin: 8px 0;
+}
+
+.stacked-review-note-row .review-note-thread > .review-note {
+  margin: 0;
+}
+
+.stacked-review-note-row .review-note-thread > .review-note + .review-note {
+  margin-left: 24px;
 }
 
 .inline-comment-box {

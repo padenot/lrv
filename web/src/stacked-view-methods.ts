@@ -31,7 +31,7 @@ import type { AppConfig, AppContext, DiffFile, DiffLine, Side } from './types/ap
 
 type StackedAnnotation =
   | { kind: 'comment'; comment: ReviewComment; index: number }
-  | { kind: 'review-note'; note: ReviewNote }
+  | { kind: 'review-note'; thread: ReviewNote[] }
   | { kind: 'discussion'; discussion: Discussion }
   | { kind: 'draft'; draft: StackedDraft };
 
@@ -106,7 +106,7 @@ export class StackedViewMethods {
   declare buildDiscussionNode: (discussion: Discussion) => HTMLElement;
   declare deleteDiscussion: AppContext['deleteDiscussion'];
   declare summarizeDiscussion: AppContext['summarizeDiscussion'];
-  declare buildReviewNoteNode: (note: ReviewNote) => HTMLElement;
+  declare buildReviewNoteThreadNode: (thread: ReviewNote[]) => HTMLElement;
   declare editor: AppContext['editor'];
   declare _commitViewEl: HTMLElement | null;
   declare loadFile: AppContext['loadFile'];
@@ -457,7 +457,7 @@ export class StackedViewMethods {
               metadata.kind === 'comment'
                 ? `comment:${metadata.index}`
                 : metadata.kind === 'review-note'
-                  ? `note:${metadata.note.id ?? metadata.note.body}`
+                  ? `note:${metadata.thread[0]!.id ?? metadata.thread[0]!.body}`
                   : metadata.kind === 'discussion'
                     ? `discussion:${metadata.discussion.id}`
                     : 'draft';
@@ -817,9 +817,9 @@ export class StackedViewMethods {
     }
     if (metadata.kind === 'review-note') {
       const wrap = el('div', {
-        className: `stacked-annotation stacked-review-note-${metadata.note.side}`,
+        className: `stacked-annotation stacked-review-note-${metadata.thread[0]!.side}`,
       });
-      wrap.appendChild(this.buildReviewNoteNode(metadata.note));
+      wrap.appendChild(this.buildReviewNoteThreadNode(metadata.thread));
       return wrap;
     }
     return this.buildCommentAnnotation(metadata.comment, metadata.index);
@@ -977,7 +977,7 @@ export class StackedViewMethods {
         metadata: { kind: 'comment', comment, index },
       });
     };
-    // Each note is followed by the replies to it, then come the other comments.
+    // Each thread is followed by the replies to its notes, then come the other comments.
     const comments = this.commentManager.getCommentsForFileIndexed(path);
     const replies = new Map<string, typeof comments>();
     const others: typeof comments = [];
@@ -989,15 +989,18 @@ export class StackedViewMethods {
         others.push(entry);
       }
     });
-    this.reviewNoteManager.getNotesForFile(path).forEach((note) => {
+    this.reviewNoteManager.getThreadsForFile(path).forEach((thread) => {
+      const root = thread[0]!;
       annotations.push({
-        side: this.toAnnotationSide(note.side),
-        lineNumber: commentEndLine(note),
-        metadata: { kind: 'review-note', note },
+        side: this.toAnnotationSide(root.side),
+        lineNumber: commentEndLine(root),
+        metadata: { kind: 'review-note', thread },
       });
-      if (note.id) {
-        replies.get(note.id)?.forEach(pushComment);
-        replies.delete(note.id);
+      for (const note of thread) {
+        if (note.id) {
+          replies.get(note.id)?.forEach(pushComment);
+          replies.delete(note.id);
+        }
       }
     });
     // Replies whose note is gone still show, as ordinary comments.

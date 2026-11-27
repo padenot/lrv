@@ -525,6 +525,32 @@ var ReviewNoteManager = class {
 	getNotesForCommit() {
 		return this.notes.filter((note) => !note.discussion_id && (this.currentCommitIdx === null || note.commit_idx === this.currentCommitIdx));
 	}
+	/**
+	* A file's notes grouped into threads: each thread starts with the note it grew from, followed
+	* by its replies in order. Notes keep the order of their first note otherwise.
+	*/
+	getThreadsForFile(file) {
+		const notes = this.getNotesForFile(file);
+		const byId = new Map(notes.flatMap((note) => note.id ? [[note.id, note]] : []));
+		const rootOf = (note) => {
+			const seen = /* @__PURE__ */ new Set([note]);
+			let current = note;
+			for (;;) {
+				const parent = current.reply_to ? byId.get(current.reply_to) : void 0;
+				if (!parent || seen.has(parent)) return current;
+				seen.add(parent);
+				current = parent;
+			}
+		};
+		const threads = /* @__PURE__ */ new Map();
+		for (const note of notes) {
+			const root = rootOf(note);
+			const thread = threads.get(root) ?? [];
+			threads.set(root, thread);
+			if (note !== root) thread.push(note);
+		}
+		return [...threads].map(([root, replies]) => [root, ...replies]);
+	}
 	getDiscussionReplies(discussionId) {
 		return this.notes.filter((n) => n.discussion_id === discussionId && !n.summary);
 	}
@@ -13000,6 +13026,8 @@ var CommentsUIMethods = class {
 };
 //#endregion
 //#region web/src/review-note-methods.ts
+/** Space between the notes of a thread; matches `.review-note-thread` in app.css. */
+const REVIEW_NOTE_THREAD_GAP_PX = 6;
 var ReviewNoteMethods = class {
 	renderReviewNotes() {
 		this.revealMonacoAnnotationLines();
@@ -13010,14 +13038,16 @@ var ReviewNoteMethods = class {
 		if (!this.editor) return;
 		const file = this.files[this.currentFileIndex];
 		if (!file) return;
-		const notes = [...this.reviewNoteManager.getNotesForFile(file.path).map((note) => {
-			const node = this.buildReviewNoteNode(note);
+		const notes = [...this.reviewNoteManager.getThreadsForFile(file.path).map((thread) => {
+			const root = thread[0];
+			const node = this.buildReviewNoteThreadNode(thread);
+			const boxes = thread.length === 1 ? [node] : Array.from(node.children);
 			return {
-				file: note.file,
-				line: note.line,
-				side: note.side,
-				height: () => this.reviewNoteHeightPx(acceptedBody(note)) + (node.querySelector(".inline-reply") ? 200 : 0) + (node.querySelector(".review-note-original:not([hidden])") ? this.reviewNoteHeightPx(note.body) : 0),
-				hover: acceptedBody(note),
+				file: root.file,
+				line: root.line,
+				side: root.side,
+				height: () => thread.reduce((total, note, idx) => total + this.reviewNoteHeightPx(acceptedBody(note)) + (boxes[idx]?.querySelector(".inline-reply") ? 200 : 0) + (boxes[idx]?.querySelector(".review-note-original:not([hidden])") ? this.reviewNoteHeightPx(note.body) : 0), REVIEW_NOTE_THREAD_GAP_PX * (thread.length - 1)),
+				hover: thread.map(acceptedBody).join("\n\n---\n\n"),
 				node
 			};
 		}), ...this.discussionManager.getForFile(file.path).map((discussion) => {
@@ -13098,10 +13128,11 @@ var ReviewNoteMethods = class {
 		}
 		container.querySelectorAll(".stacked-review-note-row").forEach((row) => row.remove());
 		this.files.forEach((file) => {
-			this.reviewNoteManager.getNotesForFile(file.path).forEach((note) => this.insertStackedReviewNote(container, note));
+			this.reviewNoteManager.getThreadsForFile(file.path).forEach((thread) => this.insertStackedReviewNote(container, thread));
 		});
 	}
-	insertStackedReviewNote(container, note) {
+	insertStackedReviewNote(container, thread) {
+		const note = thread[0];
 		const body = container.querySelector(`table[data-path="${CSS.escape(note.file)}"]`)?.querySelector("tbody");
 		if (!body) return;
 		const targetLine = commentEndLine(note);
@@ -13125,10 +13156,21 @@ var ReviewNoteMethods = class {
 		const spacerCell = note.side === "new" ? oldCell : newCell;
 		noteCell.className = "stacked-review-note-cell";
 		spacerCell.className = "stacked-review-note-spacer";
-		noteCell.appendChild(this.buildReviewNoteNode(note));
+		noteCell.appendChild(this.buildReviewNoteThreadNode(thread));
 		tr.append(oldCell, newCell);
 		const next = targetRow.nextSibling;
 		body.insertBefore(tr, next ?? null);
+	}
+	/** A host thread's notes in one box, each keeping its own actions. */
+	buildReviewNoteThreadNode(thread) {
+		if (thread.length === 1) return this.buildReviewNoteNode(thread[0]);
+		const box = el("div", { className: "review-note-thread" });
+		for (const note of thread) {
+			const node = this.buildReviewNoteNode(note);
+			node.addEventListener("note-layout", () => box.dispatchEvent(new Event("note-layout")));
+			box.appendChild(node);
+		}
+		return box;
 	}
 	buildReviewNoteNode(note) {
 		const disposition = note.disposition ?? "open";
@@ -14641,7 +14683,7 @@ var StackedViewMethods = class {
 					}
 					for (const annotation of this.stackedAnnotationsForFile(path)) {
 						const metadata = annotation.metadata;
-						const id = metadata.kind === "comment" ? `comment:${metadata.index}` : metadata.kind === "review-note" ? `note:${metadata.note.id ?? metadata.note.body}` : metadata.kind === "discussion" ? `discussion:${metadata.discussion.id}` : "draft";
+						const id = metadata.kind === "comment" ? `comment:${metadata.index}` : metadata.kind === "review-note" ? `note:${metadata.thread[0].id ?? metadata.thread[0].body}` : metadata.kind === "discussion" ? `discussion:${metadata.discussion.id}` : "draft";
 						const key = JSON.stringify([
 							id,
 							annotation.side,
@@ -14872,8 +14914,8 @@ var StackedViewMethods = class {
 			return wrap;
 		}
 		if (metadata.kind === "review-note") {
-			const wrap = el("div", { className: `stacked-annotation stacked-review-note-${metadata.note.side}` });
-			wrap.appendChild(this.buildReviewNoteNode(metadata.note));
+			const wrap = el("div", { className: `stacked-annotation stacked-review-note-${metadata.thread[0].side}` });
+			wrap.appendChild(this.buildReviewNoteThreadNode(metadata.thread));
 			return wrap;
 		}
 		return this.buildCommentAnnotation(metadata.comment, metadata.index);
@@ -15027,16 +15069,17 @@ var StackedViewMethods = class {
 			if (id) replies.set(id, [...replies.get(id) ?? [], entry]);
 			else others.push(entry);
 		});
-		this.reviewNoteManager.getNotesForFile(path).forEach((note) => {
+		this.reviewNoteManager.getThreadsForFile(path).forEach((thread) => {
+			const root = thread[0];
 			annotations.push({
-				side: this.toAnnotationSide(note.side),
-				lineNumber: commentEndLine(note),
+				side: this.toAnnotationSide(root.side),
+				lineNumber: commentEndLine(root),
 				metadata: {
 					kind: "review-note",
-					note
+					thread
 				}
 			});
-			if (note.id) {
+			for (const note of thread) if (note.id) {
 				replies.get(note.id)?.forEach(pushComment);
 				replies.delete(note.id);
 			}

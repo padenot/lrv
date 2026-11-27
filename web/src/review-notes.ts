@@ -112,6 +112,37 @@ export class ReviewNoteManager {
     );
   }
 
+  /**
+   * A file's notes grouped into threads: each thread starts with the note it grew from, followed
+   * by its replies in order. Notes keep the order of their first note otherwise.
+   */
+  getThreadsForFile(file: string): ReviewNote[][] {
+    const notes = this.getNotesForFile(file);
+    const byId = new Map(notes.flatMap((note) => (note.id ? [[note.id, note] as const] : [])));
+    const rootOf = (note: ReviewNote) => {
+      const seen = new Set([note]);
+      let current = note;
+      for (;;) {
+        const parent = current.reply_to ? byId.get(current.reply_to) : undefined;
+        if (!parent || seen.has(parent)) {
+          return current;
+        }
+        seen.add(parent);
+        current = parent;
+      }
+    };
+    const threads = new Map<ReviewNote, ReviewNote[]>();
+    for (const note of notes) {
+      const root = rootOf(note);
+      const thread = threads.get(root) ?? [];
+      threads.set(root, thread);
+      if (note !== root) {
+        thread.push(note);
+      }
+    }
+    return [...threads].map(([root, replies]) => [root, ...replies]);
+  }
+
   getDiscussionReplies(discussionId: string): ReviewNote[] {
     return this.notes.filter((n) => n.discussion_id === discussionId && !n.summary);
   }

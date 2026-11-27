@@ -165,3 +165,28 @@ test('only the newest note of a host thread can be replied to', () => {
   assert.equal(notes.hasReply(other!), false);
   assert.equal(notes.hasReply(agent!), false);
 });
+
+test('host notes group into threads that start with their first note', () => {
+  const host = (id: string, reply_to?: string): ReviewNote => ({
+    id,
+    origin: 'host',
+    file: 'a.rs',
+    line: 3,
+    side: 'new',
+    body: id,
+    ...(reply_to ? { reply_to } : {}),
+  });
+  const notes = new ReviewNoteManager();
+  // Two threads on one line, interleaved by date, and a reply to a note that isn't loaded.
+  notes.setNotes([
+    host('a'),
+    host('b'),
+    host('a2', 'a'),
+    host('b2', 'b'),
+    host('a3', 'a2'),
+    host('orphan', 'gone'),
+    original,
+  ]);
+  const ids = notes.getThreadsForFile('a.rs').map((thread) => thread.map((note) => note.id));
+  assert.deepEqual(ids, [['a', 'a2', 'a3'], ['b', 'b2'], ['orphan']]);
+});
