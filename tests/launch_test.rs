@@ -77,7 +77,7 @@ fn request_validation_and_provider_arguments() {
                     "--add-dir",
                     "/tmp/lrv-agent-x",
                     "--tools",
-                    "Bash,Read,Grep,Glob,Write",
+                    "Bash,Read,Grep,Glob,Write,WebFetch",
                     "--allowedTools",
                     "Bash(lrv --listen:*)",
                     "Bash(lrv --add-notes:*)",

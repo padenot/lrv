@@ -316,7 +316,7 @@ pub fn build_command(
             "--add-dir",
             &dir,
             "--tools",
-            "Bash,Read,Grep,Glob,Write",
+            "Bash,Read,Grep,Glob,Write,WebFetch",
             "--allowedTools",
             "Bash(lrv --listen:*)",
             "Bash(lrv --add-notes:*)",
