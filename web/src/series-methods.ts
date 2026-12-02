@@ -123,8 +123,18 @@ export class SeriesMethods {
     return row;
   }
 
+  /// The strip lists the commits under review: every commit of a series, or the one commit a
+  /// piped diff describes. A plain working-tree diff has no commit to show.
+  stripCommits() {
+    const commits = this.seriesInfo?.commits ?? [];
+    if (this.seriesInfo?.is_series) {
+      return commits;
+    }
+    return commits.filter((c) => c.commit_hash || c.commit_message);
+  }
+
   nextWaitingCommit() {
-    const commits = this.seriesInfo?.is_series ? this.seriesInfo.commits : [];
+    const commits = this.stripCommits();
     for (let offset = 1; offset <= commits.length; offset++) {
       const commit = commits[(this.currentCommitIdx + offset) % commits.length];
       if (
@@ -149,7 +159,8 @@ export class SeriesMethods {
     if (!container) {
       return;
     }
-    if (!this.seriesInfo?.is_series) {
+    const commits = this.stripCommits();
+    if (!this.seriesInfo || commits.length === 0) {
       container.style.display = 'none';
       if (resizer) {
         resizer.style.display = 'none';
@@ -162,7 +173,7 @@ export class SeriesMethods {
     }
     clearEl(container);
 
-    const { commits, prs } = this.seriesInfo;
+    const { prs } = this.seriesInfo;
     const nav = el('div', { className: 'series-nav' });
     const revisions = this.phabRevisionStatus?.revisions.filter((r) =>
       commits.some((c) => r.commit_idxs.includes(c.idx)),

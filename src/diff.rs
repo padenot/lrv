@@ -70,7 +70,11 @@ pub fn parse_diff(diff_text: &str) -> Result<DiffResponse> {
             while message_lines.last() == Some(&"") {
                 message_lines.pop();
             }
-            if !message_lines.is_empty() {
+            // `jj show` prints this placeholder for an undescribed change; the series
+            // path reads jj's empty description, so treat it as no message to match.
+            let jj_placeholder =
+                jj_change_id.is_some() && message_lines == ["(no description set)"];
+            if !message_lines.is_empty() && !jj_placeholder {
                 commit_message = Some(message_lines.join("\n"));
             }
 

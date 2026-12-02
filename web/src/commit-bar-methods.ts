@@ -157,7 +157,8 @@ export class CommitBarMethods {
       context.append(nav);
     }
     const title = el('span', { attrs: { id: 'commit-bar-title', title: message } });
-    appendLinkifiedText(title, message.split('\n')[0] ?? '');
+    // Match the commit strip's placeholder for a commit without a message.
+    appendLinkifiedText(title, message.split('\n')[0] || (hash ? '(no message)' : ''));
     context.append(
       title,
       el('span', { attrs: { id: 'commit-bar-hash', title: hash }, text: hash.slice(0, 8) }),

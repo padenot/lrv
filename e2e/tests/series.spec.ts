@@ -16,9 +16,10 @@ let serverUrl: string | null = null;
 let testRepoPath: string | null = null;
 let serverLogPath: string | null = null;
 
+/// `range: null` starts a plain (non-series) review whose input comes from `extraArgs`.
 async function startSeriesServer(
   port: number = 0,
-  range: string = 'HEAD~2..HEAD',
+  range: string | null = 'HEAD~2..HEAD',
   extraArgs: string = '',
   extraEnv: Record<string, string> = {},
 ): Promise<void> {
@@ -28,7 +29,8 @@ async function startSeriesServer(
 
   return new Promise((resolve, reject) => {
     const cargoPath = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-    const cmd = `cd "${testRepoPath}" && "${cargoPath}" --series "${range}" --port ${port} --no-open ${extraArgs}`;
+    const series = range === null ? '' : `--series "${range}"`;
+    const cmd = `cd "${testRepoPath}" && "${cargoPath}" ${series} --port ${port} --no-open ${extraArgs}`;
 
     serverUrl = null;
     const resultsDir = path.resolve(__dirname, '../test-results');
@@ -1147,6 +1149,43 @@ test.describe('Commit-message notes in a one-commit series', () => {
     await expect(readOnly.locator('.review-note-actions')).toHaveCount(0);
   });
 });
+
+for (const { input, commits } of [
+  { input: 'git show HEAD', commits: 1 },
+  { input: 'git diff HEAD~1 HEAD', commits: 0 },
+]) {
+  test.describe(`Commit strip outside series mode: ${input}`, () => {
+    test.beforeAll(async () => {
+      const suffix = `${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e9)}`;
+      testRepoPath = path.join(os.tmpdir(), `lrv-single-strip-${suffix}`);
+      await makeSeriesRepo(testRepoPath);
+      await startSeriesServer(0, null, `--cmd "${input}"`);
+    });
+
+    test.afterAll(async () => {
+      await stopServer();
+      await new Promise((r) => setTimeout(r, 2000));
+      if (testRepoPath) {
+        await execAsync(`rm -rf "${testRepoPath}"`);
+        testRepoPath = null;
+      }
+    });
+
+    test(commits ? 'lists the piped commit' : 'is hidden without a commit', async ({ page }) => {
+      await openApp(page);
+      const strip = page.locator('#commit-strip');
+      if (commits) {
+        await expect(strip).toBeVisible({ timeout: 5000 });
+        const row = strip.locator('.series-commit');
+        await expect(row).toHaveCount(1);
+        await expect(row).toHaveClass(/active/);
+        await expect(row).toContainText('Modify alpha');
+      } else {
+        await expect(strip).toBeHidden();
+      }
+    });
+  });
+}
 
 test.describe('Series spanning several GitHub PRs', () => {
   test.describe.configure({ mode: 'serial' });

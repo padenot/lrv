@@ -12263,7 +12263,7 @@ var CommitBarMethods = class {
 			id: "commit-bar-title",
 			title: message
 		} });
-		appendLinkifiedText(title, message.split("\n")[0] ?? "");
+		appendLinkifiedText(title, message.split("\n")[0] || (hash ? "(no message)" : ""));
 		context.append(title, el("span", {
 			attrs: {
 				id: "commit-bar-hash",
@@ -13938,8 +13938,13 @@ var SeriesMethods = class {
 		}));
 		return row;
 	}
+	stripCommits() {
+		const commits = this.seriesInfo?.commits ?? [];
+		if (this.seriesInfo?.is_series) return commits;
+		return commits.filter((c) => c.commit_hash || c.commit_message);
+	}
 	nextWaitingCommit() {
-		const commits = this.seriesInfo?.is_series ? this.seriesInfo.commits : [];
+		const commits = this.stripCommits();
 		for (let offset = 1; offset <= commits.length; offset++) {
 			const commit = commits[(this.currentCommitIdx + offset) % commits.length];
 			if (commit && this.phabRevisionStatus?.revisions.some((r) => r.commit_idxs.includes(commit.idx) && r.my_review === "waiting")) {
@@ -13954,7 +13959,8 @@ var SeriesMethods = class {
 		const container = document.getElementById("commit-strip");
 		const resizer = document.getElementById("commit-strip-resizer");
 		if (!container) return;
-		if (!this.seriesInfo?.is_series) {
+		const commits = this.stripCommits();
+		if (!this.seriesInfo || commits.length === 0) {
 			container.style.display = "none";
 			if (resizer) resizer.style.display = "none";
 			return;
@@ -13962,7 +13968,7 @@ var SeriesMethods = class {
 		container.style.display = "";
 		if (resizer) resizer.style.display = "";
 		clearEl(container);
-		const { commits, prs } = this.seriesInfo;
+		const { prs } = this.seriesInfo;
 		const nav = el("div", { className: "series-nav" });
 		const revisions = this.phabRevisionStatus?.revisions.filter((r) => commits.some((c) => r.commit_idxs.includes(c.idx)));
 		if (revisions?.some((r) => r.status)) {

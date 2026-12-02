@@ -2099,6 +2099,8 @@ body {
 #commit-strip {
   background: var(--bg-secondary);
   overflow-y: auto;
+  /* A short series shouldn't take the strip's whole share of the sidebar. */
+  max-height: max-content;
   flex-shrink: 0;
 }
 
@@ -2611,6 +2613,8 @@ body:not(.agent-attached) .discuss-hint {
   gap: 12px;
   min-width: 0;
   flex: 1;
+  /* As tall as a nav button, so the bar keeps its height without the series arrows. */
+  min-height: calc(12px * 1.2 + 8px);
 }
 
 #commit-bar-title {
