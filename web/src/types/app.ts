@@ -3,6 +3,16 @@ import type { Discussion, DiscussionManager } from '../discussions';
 import type { ReviewNote } from '../review-notes';
 import type { editor } from 'monaco-editor';
 
+export type CommitMessageDraft = {
+  line: CommentLine;
+  body: string;
+  focus?: boolean;
+  editComment?: ReviewComment;
+  discussion?: Discussion;
+  summarizing?: boolean;
+  error?: string;
+};
+
 export type Side = 'old' | 'new';
 
 export type DiffLine = {
@@ -232,8 +242,16 @@ export interface AppContext {
   loadFile(index: number): Promise<void>;
   resetFileView(): void;
   clearStackedView(): void;
+  commitMessageOpen: boolean;
+  /** Inline drafts survive panel renders and commit switches. */
+  commitMessageDrafts: Map<number | null, CommitMessageDraft>;
+  openCommitDiscussionDraft(discussion: Discussion): void;
+  setupCommitMessagePanel(): void;
+  toggleCommitMessage(): void;
+  renderCommitMessagePanel(): void;
+  buildCommitMessageCard(message: string): HTMLElement;
   loadCommitView(): void;
-  showCommitLineCommentDialog(lineNum: number): void;
+  openCommitLineDraft(lineNum: number): void;
   applyThemeToUI(themeName: string): void;
   showSettingsModal(): void;
   showSubmitConfirmation(lgtm?: boolean): Promise<void>;

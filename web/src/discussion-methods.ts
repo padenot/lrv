@@ -8,6 +8,7 @@ import type { AppContext } from './types/app';
 export class DiscussionMethods {
   declare discussionManager: AppContext['discussionManager'];
   declare reviewNoteManager: AppContext['reviewNoteManager'];
+  declare openCommitDiscussionDraft: AppContext['openCommitDiscussionDraft'];
   declare isStacked: AppContext['isStacked'];
   declare showCommentDialog: AppContext['showCommentDialog'];
   declare showStackedDiscussionDraft: AppContext['showStackedDiscussionDraft'];
@@ -111,7 +112,9 @@ export class DiscussionMethods {
       text: 'Convert',
     });
     convert.addEventListener('click', () => {
-      if (this.isStacked) {
+      if (root.file === '(commit)') {
+        this.openCommitDiscussionDraft(root);
+      } else if (this.isStacked) {
         this.showStackedDiscussionDraft(root);
       } else {
         this.showCommentDialog(root.file, root.line, commentEndLine(root), root.side, root);

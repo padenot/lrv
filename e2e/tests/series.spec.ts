@@ -528,30 +528,293 @@ test.describe('Series mode E2E', () => {
     await expect(firstMsg).not.toBeEmpty({ timeout: 5000 });
   });
 
-  test('commit-message view follows the selected commit', async ({ page }) => {
+  test('commit-message drop-down follows the selected commit', async ({ page }) => {
     await openApp(page);
 
-    const commitMessageRow = page.locator('li[data-commit="1"] .summary-row-button');
-    await expect(commitMessageRow).toContainText('Commit message');
-    await expect(commitMessageRow).toHaveAccessibleName('Review and comment on commit message');
-    await expect(commitMessageRow.locator('.tree-toggle-spacer')).toHaveCount(0);
-    expect(await commitMessageRow.evaluate((button) => getComputedStyle(button).alignItems)).toBe(
+    const overviewRow = page.locator('li[data-commit="1"] .summary-row-button');
+    await expect(overviewRow).toContainText('Overview');
+    await expect(overviewRow).toHaveAccessibleName('Review overview');
+    await expect(overviewRow.locator('.tree-toggle-spacer')).toHaveCount(0);
+    expect(await overviewRow.evaluate((button) => getComputedStyle(button).alignItems)).toBe(
       'center',
     );
-    await commitMessageRow.click();
-
-    await expect(page.locator('.commit-message-card')).toContainText('Add beta');
+    const commits = await page.request.get(`${serverUrl}/api/series`).then((r) => r.json());
+    await overviewRow.click();
+    await expect(page.locator('.commit-view .commit-message-card')).toHaveCount(0);
+    await expect(page.locator('.commit-view-hash')).toHaveText(commits.commits[0].commit_hash);
     await expect(page.locator('.commit-view textarea')).toHaveCount(0);
-    await expect(page.locator('.commit-message-comment-button').first()).toHaveAccessibleName(
+
+    await page.locator('#commit-bar-title').click();
+    const panel = page.locator('#commit-message-panel');
+    await expect(panel).toContainText('Add beta');
+    await expect(panel.locator('.commit-message-comment-button').first()).toHaveAccessibleName(
       'Comment on commit message line 1',
     );
+    await expect(page.locator('#commit-bar-title')).toHaveAttribute('aria-expanded', 'true');
 
     await page.locator('#commit-strip .series-commit').nth(1).click();
 
-    await expect(page.locator('.commit-view')).toBeVisible();
-    await expect(page.locator('.commit-message-card')).toContainText('Modify alpha');
+    await expect(panel).toContainText('Modify alpha');
+    await expect(page.locator('.commit-view-hash')).toHaveText(commits.commits[1].commit_hash);
+    await expect(page.locator('.commit-view .commit-message-card')).toHaveCount(0);
     await expect(page.locator('#commit-bar-title')).toContainText('Modify alpha');
     await expect(page.locator('li[data-commit="1"]')).toHaveClass(/active/);
+  });
+
+  test('drop-down line comments open inline and appear in Overview', async ({ page }) => {
+    await openApp(page);
+    await page.locator('#commit-bar-title').click();
+    const panel = page.locator('#commit-message-panel');
+    await panel
+      .getByRole('button', { name: 'Comment on commit message line 1', exact: true })
+      .click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const form = panel.locator('.commit-message-comment-form');
+    await expect(form.locator('textarea')).toBeFocused();
+    await form.locator('textarea').fill('Explain why beta is needed');
+    await form.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(form).toHaveCount(0);
+    await expect(panel.locator('.commit-message-thread')).toContainText(
+      'Explain why beta is needed',
+    );
+    await expect(fileTreeRow(page, 'beta.txt')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('li[data-commit="1"] .file-comment-badge')).toHaveText('1');
+
+    // Edit inline.
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await panel.locator('.commit-message-thread textarea').fill('Explain why beta exists');
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(panel.locator('.commit-message-thread')).toContainText('Explain why beta exists');
+
+    // Escape in a form closes only the form; a second Escape closes the panel.
+    await panel.locator('.commit-message-line-text').first().click();
+    await expect(form.locator('textarea')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(form).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator('#commit-bar-title')).toHaveAttribute('aria-expanded', 'false');
+
+    await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+    await expect(page.locator('.commit-view')).toContainText('Explain why beta exists');
+    await expect(page.locator('.commit-view')).toContainText('Commit message line 1');
+    await page.locator('.commit-view').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.locator('li[data-commit="1"] .file-comment-badge')).toHaveCount(0);
+    await page.locator('#commit-bar-title').click();
+    await expect(panel.locator('.commit-message-thread')).toHaveCount(0);
+  });
+
+  test('commit-message panel dismisses on toggle and outside clicks, keeping a draft', async ({
+    page,
+  }) => {
+    await openApp(page);
+    const title = page.locator('#commit-bar-title');
+    const panel = page.locator('#commit-message-panel');
+    await title.click();
+    await title.click();
+    await expect(panel).toHaveCount(0);
+    await title.click();
+    await panel.locator('.commit-message-line-text').first().click();
+    await panel.locator('.commit-message-comment-form textarea').fill('half-written');
+    await page.locator('#commit-bar-hash').click();
+    await expect(panel).toBeVisible();
+    await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    await title.click();
+    await expect(panel.locator('.commit-message-comment-form textarea')).toHaveValue(
+      'half-written',
+    );
+  });
+
+  test('commit-message drafts and edits survive commit switches and panel rebuilds', async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.locator('#commit-bar-title').click();
+    const panel = page.locator('#commit-message-panel');
+    const textarea = panel.locator('.commit-message-comment-form textarea');
+    const commits = page.locator('#commit-strip .series-commit');
+    await panel.locator('.commit-message-line-text').first().click();
+    await textarea.fill('beta draft');
+    await commits.nth(1).click();
+    await expect(textarea).toHaveCount(0);
+    await panel.locator('.commit-message-line-text').first().click();
+    await textarea.fill('alpha draft');
+    await commits.nth(0).click();
+    await expect(textarea).toHaveValue('beta draft');
+    await page.evaluate(() => {
+      (window as any).__APP.commentManager.addComment({
+        file: 'beta.txt',
+        line: 1,
+        side: 'new',
+        body: 'Earlier comment',
+      });
+    });
+    await textarea.press('ControlOrMeta+Enter');
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await textarea.fill('beta edit');
+    await page.evaluate(() => {
+      const app = (window as any).__APP;
+      app.commentManager.addComment({
+        file: 'beta.txt',
+        line: 1,
+        side: 'new',
+        body: 'Other comment',
+      });
+      // Removing an earlier comment must not leave an edit pointing at the wrong index.
+      app.commentManager.removeComment(0);
+      app.renderCommitBar();
+    });
+    await expect(textarea).toHaveValue('beta edit');
+    await commits.nth(1).click();
+    await expect(textarea).toHaveValue('alpha draft');
+    await textarea.press('ControlOrMeta+Enter');
+    await commits.nth(0).click();
+    await expect(textarea).toHaveValue('beta edit');
+    await textarea.press('Escape');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('.stacked-comment-body')).toHaveText('beta draft');
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await textarea.fill('saved beta edit');
+    await page.evaluate(() => (window as any).__APP.renderCommitBar());
+    await textarea.press('ControlOrMeta+Enter');
+    await expect(panel.locator('.stacked-comment-body')).toHaveText('saved beta edit');
+    expect(await page.evaluate(() => (window as any).__APP.commentManager.getComments())).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ file: '(commit)', commit_idx: 0, body: 'saved beta edit' }),
+        expect.objectContaining({ file: '(commit)', commit_idx: 1, body: 'alpha draft' }),
+      ]),
+    );
+  });
+
+  for (const stacked of [false, true]) {
+    test(`commit-message shared forms and discussions in ${stacked ? 'stacked' : 'Monaco'} view`, async ({
+      page,
+    }) => {
+      await openApp(page);
+      if (stacked) {
+        await page.locator('#toggle-stacked').click();
+      }
+      let fail = true;
+      let requests = 0;
+      await page.route('**/api/discussions', async (route) => {
+        const req = route.request().postDataJSON();
+        requests++;
+        if (fail) {
+          await route.fulfill({ status: 409, body: 'No agent' });
+        } else {
+          await route.fulfill({
+            json: { ...req, id: `commit-thread-${requests}`, created_at: Date.now() },
+          });
+        }
+      });
+      await page.route('**/api/discussions/*', (route) => route.fulfill({ status: 204 }));
+      await page.locator('#commit-bar-title').click();
+      const panel = page.locator('#commit-message-panel');
+      const form = panel.locator('.commit-message-comment-form');
+      const textarea = form.locator('textarea');
+      await panel.locator('.commit-message-line-text').first().click();
+      await expect(form.locator('.discuss-btn')).toBeHidden();
+      await textarea.fill('No agent yet');
+      await textarea.press('ControlOrMeta+Alt+Enter');
+      expect(requests).toBe(0);
+      await page.evaluate(() => {
+        const app = (window as any).__APP;
+        app.agentAttached = true;
+        document.body.classList.add('agent-attached');
+        const manager = app.commentManager;
+        const add = manager.addComment;
+        manager.addComment = () => {
+          manager.addComment = add;
+          throw new Error('Save failed');
+        };
+      });
+      await textarea.press('ControlOrMeta+Enter');
+      await expect(form.locator('.comment-error')).toHaveText('Save failed');
+      await expect(textarea).toHaveValue('No agent yet');
+      await textarea.fill('');
+      await expect(form.locator('.discuss-btn')).toBeVisible();
+      await textarea.press('ControlOrMeta+Enter');
+      await expect(form).toBeVisible();
+      await textarea.fill('Discuss the message');
+      await textarea.press('ControlOrMeta+Alt+Enter');
+      await expect(form.locator('.comment-error')).toHaveText('No agent is listening any more');
+      await expect(textarea).toHaveValue('Discuss the message');
+      fail = false;
+      await form.locator('.discuss-btn').click();
+      await expect(form).toHaveCount(0);
+      const thread = panel.locator('.discussion');
+      await expect(thread).toContainText('Discuss the message');
+      await page.evaluate(() => {
+        const app = (window as any).__APP;
+        const root = app.discussionManager.getForFile('(commit)')[0];
+        app.reviewNoteManager.mergeNotes([
+          {
+            file: '(commit)',
+            line: 1,
+            side: 'new',
+            body: 'Agent answer',
+            discussion_id: root.id,
+            id: 'commit-answer',
+            date: new Date().toISOString(),
+            read_only: true,
+            commit_idx: 0,
+          },
+        ]);
+      });
+      await expect(thread.locator('.discussion-entry-agent')).toContainText('Agent answer');
+      await thread.locator('.discussion-reply-btn').click();
+      await thread.locator('textarea').fill('Follow up');
+      await thread.locator('textarea').press('ControlOrMeta+Enter');
+      await expect(thread).toContainText('Follow up');
+      expect(await page.evaluate(() => (window as any).__APP.commentManager.getComments())).toEqual(
+        [],
+      );
+      await thread.locator('.discussion-convert-btn').click();
+      await expect(form.locator('.summarize-btn')).toBeVisible();
+      await form.locator('.summarize-btn').click();
+      await page.evaluate(() => {
+        const app = (window as any).__APP;
+        const root = app.discussionManager.getForFile('(commit)')[0];
+        app.reviewNoteManager.mergeNotes([
+          {
+            file: '(commit)',
+            line: 1,
+            side: 'new',
+            body: 'Message summary',
+            discussion_id: root.id,
+            summary: true,
+            id: 'commit-summary',
+            commit_idx: 0,
+          },
+        ]);
+      });
+      await expect(textarea).toHaveValue('Message summary');
+      await textarea.press('ControlOrMeta+Enter');
+      await expect(thread).toHaveCount(0);
+      await expect(panel.locator('.stacked-comment-body')).toHaveText('Message summary');
+      expect(await page.evaluate(() => (window as any).__APP.commentManager.getComments())).toEqual(
+        [expect.objectContaining({ file: '(commit)', commit_idx: 0, body: 'Message summary' })],
+      );
+    });
+  }
+
+  test('empty Overview guidance matches commit-message availability', async ({ page }) => {
+    await openApp(page);
+    await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+    await expect(page.locator('.commit-view')).toContainText('Click the commit title above');
+    await page.evaluate(() => {
+      const app = (window as any).__APP;
+      app.diff.commit_message = '';
+      app.seriesInfo.commits[0].commit_message = '';
+      app.renderCommitBar();
+      app.loadCommitView();
+    });
+    await expect(page.locator('#commit-bar-title')).toHaveJSProperty('tagName', 'SPAN');
+    await expect(page.locator('.commit-view')).toContainText('No commit-message comments yet.');
+    await page.locator('#commit-bar-title').click();
+    await expect(page.locator('#commit-message-panel')).toHaveCount(0);
   });
 
   test('collapsed sidebar hides its contents and can be reopened', async ({ page }) => {
@@ -788,13 +1051,15 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
       (window as any).__pendingCommit = (window as any).__APP.loadCommit(1);
     });
     await held.requested;
-    await expect(page.locator('.commit-message-card')).toHaveCount(0);
+    await expect(page.locator('.commit-view')).toBeHidden();
     await expect(fileTreeRows(page)).toHaveCount(0);
     await expect(page.locator('#commit-strip .series-commit').nth(1)).toHaveClass(/active/);
     await page.evaluate(() => (window as any).__APP.loadCommit(0));
     held.release();
     await page.evaluate(() => (window as any).__pendingCommit);
-    await expect(page.locator('.commit-message-card')).toContainText('First patch touches line2');
+    await expect(page.locator('.commit-view-hash')).toHaveText(
+      await page.evaluate(() => (window as any).__APP.seriesInfo.commits[0].commit_hash),
+    );
     expect(
       await page.evaluate(() => {
         const app = (window as any).__APP;
@@ -857,17 +1122,16 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
     await expect(page.locator('#commit-strip .series-commit').first()).toHaveClass(/active/);
   });
 
-  test('clicking a file after switching commits from the commit-message view shows its diff', async ({
-    page,
-  }) => {
+  test('clicking a file after switching commits from Overview shows its diff', async ({ page }) => {
     await openSharedSeries(page);
+    const hashes: string[] = await page.evaluate(() =>
+      (window as any).__APP.seriesInfo.commits.map((c: any) => c.commit_hash),
+    );
     await page.locator('li[data-commit="1"] .summary-row-button').click();
-    await expect(page.locator('.commit-message-card')).toContainText('First patch touches line2');
+    await expect(page.locator('.commit-view-hash')).toHaveText(hashes[0]);
 
     await page.locator('#commit-strip .series-commit').nth(1).click();
-    await expect(page.locator('.commit-message-card')).toContainText(
-      'Second patch touches line2 again',
-    );
+    await expect(page.locator('.commit-view-hash')).toHaveText(hashes[1]);
 
     await fileTreeRow(page, 'shared.txt').click();
     await expect(page.locator('.commit-view')).toBeHidden();
@@ -1132,7 +1396,7 @@ test.describe('Commit-message notes in a one-commit series', () => {
   test('untagged notes are pinned to the commit', async ({ page }) => {
     await openApp(page);
 
-    const commitRow = page.locator('.tree-row-summary', { hasText: 'Commit message' });
+    const commitRow = page.locator('.tree-row-summary', { hasText: 'Overview' });
     await expect(commitRow.locator('.file-comment-badge')).toHaveText('2');
     await commitRow.click();
     await expect(page.locator('.commit-view')).toContainText('commit-level note');
@@ -1140,7 +1404,7 @@ test.describe('Commit-message notes in a one-commit series', () => {
 
   test('read-only notes have no actions', async ({ page }) => {
     await openApp(page);
-    await page.locator('.tree-row-summary', { hasText: 'Commit message' }).click();
+    await page.locator('.tree-row-summary', { hasText: 'Overview' }).click();
 
     const actionable = page.locator('.review-note', { hasText: 'commit-level note' });
     await expect(actionable.getByRole('button', { name: 'Accept' })).toBeVisible();

@@ -66,6 +66,12 @@ function applyMixin(TargetClass: Constructor, MethodsClass: Constructor) {
 
 export class MonacoApp {
   agentAttached = false;
+  commitMessageOpen = false;
+  commitMessageDrafts: AppContext['commitMessageDrafts'] = new Map();
+  declare setupCommitMessagePanel: AppContext['setupCommitMessagePanel'];
+  declare toggleCommitMessage: AppContext['toggleCommitMessage'];
+  declare renderCommitMessagePanel: AppContext['renderCommitMessagePanel'];
+  declare buildCommitMessageCard: AppContext['buildCommitMessageCard'];
   publishedCommentKeys = new Set<string>();
   publishedNoteIds = new Set<string>();
   publishedRevisionIds = new Set<string>();
@@ -207,12 +213,18 @@ export class MonacoApp {
       if (this.isStacked) {
         this.renderStackedComments();
       }
+      this.renderCommitMessagePanel();
+      if (this.currentFileIsCommit) {
+        this.loadCommitView();
+      }
     });
     this.discussionManager.onChange(() => {
+      this.renderCommitMessagePanel();
       this.renderReviewNotes();
       this.renderFileList();
     });
     this.reviewNoteManager.onChange(() => {
+      this.renderCommitMessagePanel();
       this.persistComments();
       this.renderReviewNotes();
       this.renderFileList();
@@ -656,6 +668,7 @@ export class MonacoApp {
     $('#help-btn')?.addEventListener('click', () => this.showKeyboardHelp());
 
     this.setupRequestReview();
+    this.setupCommitMessagePanel();
     this.setupConnectAgent();
 
     $('#submit-review')?.addEventListener('click', () => {

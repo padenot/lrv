@@ -321,7 +321,7 @@ export class FileListMethods {
     });
 
     const reviewNoteCount = this.reviewNoteManager.getNotesForFile('(commit)').length;
-    const label = 'Commit message';
+    const label = 'Overview';
 
     const left = el('span', { className: 'file-left' }, [
       el('span', { className: 'file-name summary-file-name', text: label }),
@@ -336,7 +336,7 @@ export class FileListMethods {
       'button',
       {
         className: 'tree-row-content tree-row-button summary-row-button',
-        attrs: { type: 'button', 'aria-label': 'Review and comment on commit message' },
+        attrs: { type: 'button', 'aria-label': 'Review overview' },
       },
       [left],
     );
