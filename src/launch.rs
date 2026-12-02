@@ -3,6 +3,7 @@ use crate::skill::EMBEDDED_SKILL;
 use crate::types::{DiffResponse, FileStatus, ProjectContext};
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -11,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::{Child, Command};
-use tokio::sync::watch;
+use tokio::sync::{watch, OnceCell};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct LaunchRequest {
@@ -40,6 +41,94 @@ impl LaunchRequest {
     }
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct AgentModel {
+    pub id: String,
+    pub label: String,
+    pub efforts: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_effort: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ProviderModels {
+    pub models: Vec<AgentModel>,
+}
+
+#[derive(Serialize)]
+pub struct AgentModels {
+    pub claude: ProviderModels,
+    pub codex: Option<ProviderModels>,
+}
+
+/// Splits `gpt-<version>-<family>` into the family and numeric version.
+fn codex_family(slug: &str) -> Option<(&str, Vec<u32>)> {
+    let (version, family) = slug.strip_prefix("gpt-")?.split_once('-')?;
+    let version = version
+        .split('.')
+        .map(|part| part.parse().ok())
+        .collect::<Option<Vec<u32>>>()?;
+    Some((family, version))
+}
+
+fn parse_codex_models(bytes: &[u8]) -> serde_json::Result<ProviderModels> {
+    #[derive(Deserialize)]
+    struct CatalogModel {
+        slug: String,
+        display_name: String,
+        visibility: String,
+        default_reasoning_level: String,
+        supported_reasoning_levels: Vec<ReasoningLevel>,
+    }
+    #[derive(Deserialize)]
+    struct ReasoningLevel {
+        effort: String,
+    }
+    #[derive(Deserialize)]
+    struct Catalog {
+        models: Vec<CatalogModel>,
+    }
+    let Catalog { models } = serde_json::from_slice(bytes)?;
+    let models: Vec<CatalogModel> = models
+        .into_iter()
+        .filter(|m| m.visibility == "list")
+        .collect();
+    // Offer one entry per family (`gpt-6.2-sol` → `sol`): its newest version.
+    let mut newest: HashMap<&str, (Vec<u32>, usize)> = HashMap::new();
+    for (index, model) in models.iter().enumerate() {
+        if let Some((family, version)) = codex_family(&model.slug) {
+            let entry = newest.entry(family).or_insert((version.clone(), index));
+            if version > entry.0 {
+                *entry = (version, index);
+            }
+        }
+    }
+    let keep: Vec<bool> = models
+        .iter()
+        .enumerate()
+        .map(|(index, model)| {
+            codex_family(&model.slug).is_none_or(|(family, _)| newest[family].1 == index)
+        })
+        .collect();
+    Ok(ProviderModels {
+        models: models
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| keep[*index])
+            .map(|(_, m)| AgentModel {
+                id: m.slug,
+                label: m.display_name,
+                efforts: m
+                    .supported_reasoning_levels
+                    .into_iter()
+                    .map(|l| l.effort)
+                    .collect(),
+                default_effort: Some(m.default_reasoning_level),
+            })
+            .collect(),
+    })
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct LaunchState {
     pub launch: &'static str,
@@ -50,6 +139,7 @@ pub struct LaunchState {
 }
 
 pub struct AgentLauncher {
+    codex_models: OnceCell<Option<ProviderModels>>,
     child: Mutex<Option<Child>>,
     state: watch::Sender<LaunchState>,
     directories: Mutex<Vec<PathBuf>>,
@@ -59,6 +149,7 @@ pub struct AgentLauncher {
 impl AgentLauncher {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
+            codex_models: OnceCell::new(),
             child: Mutex::new(None),
             state: watch::channel(LaunchState {
                 launch: "idle",
@@ -68,6 +159,47 @@ impl AgentLauncher {
             directories: Mutex::new(Vec::new()),
             allowed_hosts: Mutex::new(vec!["localhost".into(), "127.0.0.1".into(), "[::1]".into()]),
         })
+    }
+
+    pub async fn models(&self) -> AgentModels {
+        let codex = self
+            .codex_models
+            .get_or_init(|| async {
+                let output = tokio::time::timeout(
+                    Duration::from_secs(5),
+                    Command::new("codex")
+                        .args(["debug", "models"])
+                        .stdin(Stdio::null())
+                        .kill_on_drop(true)
+                        .output(),
+                )
+                .await
+                .ok()?
+                .ok()?;
+                if !output.status.success() {
+                    return None;
+                }
+                parse_codex_models(&output.stdout).ok()
+            })
+            .await
+            .clone();
+        AgentModels {
+            claude: ProviderModels {
+                models: ["fable", "opus", "sonnet", "haiku"]
+                    .into_iter()
+                    .map(|alias| AgentModel {
+                        id: alias.into(),
+                        label: alias.into(),
+                        efforts: ["low", "medium", "high", "xhigh", "max"]
+                            .into_iter()
+                            .map(str::to_owned)
+                            .collect(),
+                        default_effort: None,
+                    })
+                    .collect(),
+            },
+            codex,
+        }
     }
 
     /// Whether a launched agent process is alive, even if it hasn't listened yet.
@@ -470,5 +602,24 @@ pub fn summarize_event(event: &serde_json::Value) -> Vec<String> {
                 .unwrap_or_default()
         )],
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod model_tests {
+    use super::parse_codex_models;
+
+    #[test]
+    fn keeps_newest_listed_model_of_each_family() {
+        let catalog = parse_codex_models(include_bytes!("fixtures/codex-models.json")).unwrap();
+        let ids: Vec<&str> = catalog.models.iter().map(|m| m.id.as_str()).collect();
+        // 6.10 beats 6.2 numerically; hidden gpt-7-luna doesn't displace gpt-6-luna.
+        assert_eq!(ids, ["gpt-test", "gpt-6.10-sol", "gpt-6-luna"]);
+        let first = &catalog.models[0];
+        assert_eq!(first.label, "Test model");
+        assert_eq!(first.efforts, ["low", "high", "ultra"]);
+        assert_eq!(first.default_effort.as_deref(), Some("high"));
+        assert_eq!(catalog.models[2].efforts, ["medium", "high"]);
+        assert!(parse_codex_models(b"invalid").is_err());
     }
 }

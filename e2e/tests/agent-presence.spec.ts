@@ -50,6 +50,35 @@ test('agent presence follows the listen poll and lease expiry', async ({ page })
         reject(new Error(`Server exited ${code}: ${output}`));
       });
     });
+    await page.route('**/api/agent/models', async (route) => {
+      await route.fulfill({
+        json: {
+          claude: {
+            models: ['fable', 'opus', 'sonnet', 'haiku'].map((id) => ({
+              id,
+              label: id,
+              efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+            })),
+          },
+          codex: {
+            models: [
+              {
+                id: 'test-model',
+                label: 'Test model',
+                efforts: ['low', 'high', 'ultra'],
+                default_effort: 'high',
+              },
+              {
+                id: 'other-model',
+                label: 'Other model',
+                efforts: ['medium', 'high'],
+                default_effort: 'medium',
+              },
+            ],
+          },
+        },
+      });
+    });
     await page.goto(url);
     await expect(page.locator('.monaco-diff-editor')).toBeVisible();
     const badge = page.locator('#agent-status');
@@ -65,13 +94,28 @@ test('agent presence follows the listen poll and lease expiry', async ({ page })
     await expect(options).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#agent-initial-review')).toHaveCount(0);
     await expect(page.locator('#agent-provider')).toBeFocused();
+    await expect(page.locator('#agent-model option')).toHaveText([
+      'default',
+      'fable',
+      'opus',
+      'sonnet',
+      'haiku',
+      'Custom…',
+    ]);
+    await expect(page.locator('#agent-effort option').first()).toHaveText('default');
     await page.keyboard.press('Escape');
     await expect(popover).toBeHidden();
     await expect(options).toBeFocused();
     await options.click();
     await page.locator('#agent-provider').selectOption('codex');
-    await page.locator('#agent-model').fill('test-model');
-    await page.locator('#agent-effort').fill('high');
+    await page.locator('#agent-model').selectOption('test-model');
+    await expect(page.locator('#agent-effort option[value="high"]')).toHaveText('high (default)');
+    await page.locator('#agent-effort').selectOption('ultra');
+    await page.locator('#agent-model').selectOption('other-model');
+    await expect(page.locator('#agent-effort')).toHaveValue('');
+    await expect(page.locator('#agent-effort option[value="ultra"]')).toHaveCount(0);
+    await page.locator('#agent-model').selectOption('test-model');
+    await page.locator('#agent-effort').selectOption('high');
     let payload: unknown;
     await page.route('**/api/agent/launch', async (route) => {
       payload = route.request().postDataJSON();
@@ -105,6 +149,24 @@ test('agent presence follows the listen poll and lease expiry', async ({ page })
       model: 'test-model',
       effort: 'high',
     });
+    await page.locator('#agent-model').selectOption('__custom__');
+    await page.locator('#agent-model-custom').fill('pinned-model-1');
+    await page.reload();
+    await expect(connect).toBeVisible();
+    await options.click();
+    await expect(page.locator('#agent-model')).toHaveValue('__custom__');
+    await expect(page.locator('#agent-model-custom')).toHaveValue('pinned-model-1');
+    await expect(page.locator('#agent-effort')).toHaveValue('high');
+    // Discovery failure retains both free-text fields and saved values.
+    await page.route('**/api/agent/models', async (route) => {
+      await route.fulfill({ json: { claude: null, codex: null } });
+    });
+    await page.reload();
+    await expect(connect).toBeVisible();
+    await options.click();
+    await expect(page.locator('#agent-model-custom')).toHaveValue('pinned-model-1');
+    await expect(page.locator('#agent-effort-custom')).toBeVisible();
+    await expect(page.locator('#agent-effort-custom')).toHaveValue('high');
     await page.keyboard.press('Escape');
     const listening = execFileAsync(binary, ['--listen', '--listen-timeout', '10'], {
       cwd: root,
