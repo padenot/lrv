@@ -92,7 +92,7 @@ for (const stacked of [false, true]) {
       if (stacked) {
         await page.locator('#toggle-stacked').click();
       }
-      const textarea = page.locator(stacked ? '.stacked-comment-ta' : '.comment-textarea');
+      const textarea = page.locator('.comment-form-text');
       const button = page.locator('.discuss-btn');
       await open();
       await textarea.fill('First discussion');
@@ -153,10 +153,10 @@ for (const stacked of [false, true]) {
       await expect(page.locator('#agent-status')).toHaveText('Connected');
       const thread = page.locator('.discussion');
       await thread.locator('.discussion-reply-btn').click();
-      const replyText = thread.locator('.discussion-reply-text');
+      const replyText = thread.locator('.comment-form-text');
       await expect(replyText).toBeVisible();
       if (!stacked) {
-        const formBounds = await thread.locator('.discussion-reply').boundingBox();
+        const formBounds = await thread.locator('.inline-reply').boundingBox();
         const zoneBounds = await page.locator('.review-note-zone:has(.discussion)').boundingBox();
         expect(formBounds!.y).toBeGreaterThanOrEqual(zoneBounds!.y);
         expect(formBounds!.y + formBounds!.height).toBeLessThanOrEqual(
@@ -260,7 +260,7 @@ for (const stacked of [false, true]) {
       const remaining = page.locator('.discussion');
       const form = page.locator(stacked ? '.stacked-comment-form' : '.inline-comment-box');
       const summarize = form.locator('.summarize-btn');
-      const save = form.locator(stacked ? '.stacked-comment-save' : '.save-btn');
+      const save = form.locator(stacked ? '.save-btn' : '.save-btn');
       await remaining.locator('.discussion-convert-btn').click();
       await expect(form).toBeVisible();
       await expect(form.locator('.discuss-btn')).toHaveCount(0);
@@ -406,7 +406,7 @@ for (const stacked of [false, true]) {
       await expect(challenged.locator('.review-note-reply-btn')).toBeHidden();
       await expect(challenged).toHaveAttribute('data-identity', 'same-note');
       await challenged.locator('.discuss-btn').click();
-      const noteForm = challenged.locator('.review-note-reply');
+      const noteForm = challenged.locator('.inline-reply');
       await noteForm.locator('textarea').fill('Why does this need changing?');
       await page.route('**/api/discussions', (route) =>
         route.request().method() === 'POST' ? route.fulfill({ status: 409 }) : route.continue(),
@@ -445,7 +445,7 @@ for (const stacked of [false, true]) {
       await expect(challenged.locator('.review-note-reply-btn')).toBeVisible({ timeout: 10000 });
       await challenged.locator('.review-note-reply-btn').click();
       await noteForm.locator('textarea').fill('A real reply');
-      await noteForm.locator('button', { hasText: 'Queue' }).click();
+      await noteForm.locator('button', { hasText: 'Reply' }).click();
       await expect(page.locator('#comment-count')).toHaveText('3');
       const replyComment = await page.evaluate(() =>
         window.__APP!.commentManager.getComments().at(-1),

@@ -30,12 +30,12 @@ Assets embedded at compile time via `rust_embed`. `build.rs` hashes assets → w
 
 ## Dual Implementations — Keep in Sync
 
-Comment form has two independent implementations:
+Comment forms are built by `comment-form.ts` but hosted in two places:
 - `comments-ui-methods.ts` — Monaco diff view
 - `stacked-view-methods.ts` — stacked table view
 
 Discuss (button + Mod+Alt+Enter, shown via `body.agent-attached`) and Convert mode (`discussion` argument: Summarize, delete-on-save) belong in both forms; discussions render from `discussionManager`, never `commentManager`.
-Any comment UX change (shortcuts, edit, delete, validation) must go in both.
+Shared behaviour (shortcuts, validation, errors) lives in `comment-form.ts`; which actions a form offers must match in both hosts.
 
 ## Key Behaviours
 
