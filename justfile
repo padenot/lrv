@@ -15,9 +15,8 @@ build-release:
 install:
     cargo install --path . --force
     for dir in ~/.claude/skills ~/.codex/skills ~/.agents/skills; do \
-        mkdir -p "$dir/lrv" "$dir/lrv-agent"; \
-        cp src/skill.md "$dir/lrv/SKILL.md"; \
-        cp src/agent.md "$dir/lrv-agent/SKILL.md"; \
+        mkdir -p "$dir"; \
+        cp -r skills/lrv skills/lrv-agent "$dir/"; \
     done
 
 test: test-unit test-e2e
