@@ -106,8 +106,8 @@ lrv --phab-mcp-comments /tmp/phab.md ...
 - A comment with `in_reply_to` responds to a review note (`author`, `body`,
   `source_url`). An empty `body` means the user accepted that note for the agent to address; otherwise `body` is
   the user's reply, which tells you how they want it handled.
-- If the user asks for a local LLM pre-review, perform the review before
-  starting `lrv`, write a JSON array of review notes, and pass it with
+- If the user asks for a local LLM pre-review, perform the review (see
+  "Writing review notes") before starting `lrv`, write a JSON array of review notes, and pass it with
   `--review-notes-file`. Do not make `lrv` call a model.
 - Local pre-review note schema: `file`, `line`, `side`, and `body` are
   required. Optional fields: `id`, `author`, `date`, `source_url`,
@@ -123,6 +123,26 @@ lrv --phab-mcp-comments /tmp/phab.md ...
   `commit_message`, and a `comments` list. Work through the array in order:
   for each commit that has comments, edit that commit and apply all its fixes,
   then return to the top of the stack before moving on.
+
+## Writing review notes
+
+These apply to every review you write: a local pre-review or a review request.
+
+- Comment only on what the change adds, modifies or removes, never on code it
+  leaves untouched.
+- Report a finding only when you are at least 80% confident it is real, and
+  check it against the code first. Leave out concerns you couldn't confirm.
+- Prioritize security issues, then bugs and regressions, then performance,
+  then readability. Raise style only for a clear break from the project's
+  conventions.
+- State the problem plainly and say how to fix it. Keep each note short and
+  specific. Don't hedge ("maybe", "consider", "might want to", "possibly",
+  "could be").
+- Don't write notes that describe or summarize the change, restate the obvious,
+  praise, ask the author to check, confirm or ensure something, flag what the
+  visible code already handles, or only ask for more tests.
+- If a commit is too large or mixes unrelated changes to review well, say so in
+  one `(commit)` note that names where to split it.
 
 ## Adding notes to a running review
 
@@ -158,7 +178,8 @@ The output defaults to JSON (`--format json`), with a `status` field:
 - `events`: the `events` array contains objects with `seq` and `type`.
   Handle every event in the batch, then listen again.
   - `type: "review_request"` has `commit_idx`, optional `commit_hash` and
-    `subject`. Review **only** commit `commit_idx` for actionable bugs. Use its
+    `subject`. Review **only** commit `commit_idx`, as described in "Writing
+    review notes". Use its
     diff file when the session lists one: each line there starts with its old
     and new line numbers before a colon, which are the `line` values to use.
     Otherwise run `jj diff --color-words -r <hash>`, which numbers lines the
