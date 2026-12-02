@@ -113,7 +113,7 @@ fn request_validation_and_provider_arguments() {
             assert!(prompt.contains("--listen-timeout 540"));
             assert!(prompt
                 .contains("inside /tmp/lrv-agent-x (for example /tmp/lrv-agent-x/notes-1.json"));
-            assert!(prompt.contains(lrv::skill::EMBEDDED_SKILL));
+            assert!(prompt.contains(lrv::skill::EMBEDDED_AGENT_SKILL));
         }
     }
     let mut req: LaunchRequest = serde_json::from_str(r#"{"provider":"claude"}"#).unwrap();

@@ -1,7 +1,7 @@
 use crate::agent::{Discussion, DiscussionRequest};
 use crate::config::UserConfig;
 use crate::repository;
-use crate::skill::{skill_install_paths, EMBEDDED_SKILL};
+use crate::skill::skill_install_paths;
 use crate::store::CommentStore;
 use crate::themes::{load_user_themes, UserTheme};
 use crate::types::*;
@@ -1017,13 +1017,14 @@ async fn install_skill() -> Result<Json<serde_json::Value>, StatusCode> {
         return Err(StatusCode::INTERNAL_SERVER_ERROR);
     }
 
-    for path in &paths {
+    for (path, content) in &paths {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         }
-        fs::write(path, EMBEDDED_SKILL).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        fs::write(path, content).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     }
 
+    let paths: Vec<_> = paths.into_iter().map(|(path, _)| path).collect();
     Ok(Json(serde_json::json!({
         "ok": true,
         "paths": paths,

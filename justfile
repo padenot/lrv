@@ -14,12 +14,11 @@ build-release:
 
 install:
     cargo install --path . --force
-    mkdir -p ~/.claude/skills/lrv
-    mkdir -p ~/.codex/skills/lrv
-    mkdir -p ~/.agents/skills/lrv
-    cp src/skill.md ~/.claude/skills/lrv/SKILL.md
-    cp src/skill.md ~/.codex/skills/lrv/SKILL.md
-    cp src/skill.md ~/.agents/skills/lrv/SKILL.md
+    for dir in ~/.claude/skills ~/.codex/skills ~/.agents/skills; do \
+        mkdir -p "$dir/lrv" "$dir/lrv-agent"; \
+        cp src/skill.md "$dir/lrv/SKILL.md"; \
+        cp src/agent.md "$dir/lrv-agent/SKILL.md"; \
+    done
 
 test: test-unit test-e2e
 
