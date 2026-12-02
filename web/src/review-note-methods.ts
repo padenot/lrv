@@ -42,7 +42,10 @@ export class ReviewNoteMethods {
   declare isStacked: AppContext['isStacked'];
   declare renderStackedComments: AppContext['renderStackedComments'];
 
+  declare revealMonacoAnnotationLines: AppContext['revealMonacoAnnotationLines'];
+
   renderReviewNotes() {
+    this.revealMonacoAnnotationLines();
     this.renderMonacoReviewNotes();
     this.renderStackedReviewNotes();
   }

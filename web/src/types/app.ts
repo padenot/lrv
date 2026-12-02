@@ -262,6 +262,7 @@ export interface AppContext {
   showKeyboardHelp(): void;
   updateDecorations(): void;
   renderReviewNotes(): void;
+  revealMonacoAnnotationLines(): void;
   showCommentDialog(
     file: string,
     fileLine: CommentLine,

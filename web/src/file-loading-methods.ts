@@ -1,3 +1,4 @@
+import { commentEndLine } from './comments';
 import { $, el } from './dom';
 import { detectLanguageFromPathAndContent } from './language';
 import { MONACO_HIDE_UNCHANGED } from './diff-utils';
@@ -11,6 +12,9 @@ let _loadSerial = 0;
 type EditorSelection = NonNullable<ReturnType<editor.IStandaloneCodeEditor['getSelection']>>;
 
 export class FileLoadingMethods {
+  declare commentManager: AppContext['commentManager'];
+  declare reviewNoteManager: AppContext['reviewNoteManager'];
+  declare discussionManager: AppContext['discussionManager'];
   declare currentFileIsCommit: boolean;
   declare currentFileIndex: number;
   declare currentCommitIdx: AppContext['currentCommitIdx'];
@@ -54,12 +58,76 @@ export class FileLoadingMethods {
   private activeFileViewKey: string | undefined;
   private fileViewStates?: Map<string, editor.IDiffEditorViewState>;
 
+  private revealedMonacoAnnotations?: Set<string>;
+  private monacoAnnotationsReady?: boolean;
+
+  revealMonacoAnnotationLines() {
+    const file = this.files[this.currentFileIndex];
+    if (!file || this.currentFileIsCommit || !this.monacoAnnotationsReady) {
+      return;
+    }
+    const entries = [
+      ...this.commentManager.getCommentsForFileIndexed(file.path).map(({ comment, index }) => ({
+        entry: comment,
+        id: `comment:${index}`,
+      })),
+      ...this.reviewNoteManager.getNotesForFile(file.path).map((note) => ({
+        entry: note,
+        id: `note:${note.id ?? note.body}`,
+      })),
+      ...this.discussionManager.getForFile(file.path).map((discussion) => ({
+        entry: discussion,
+        id: `discussion:${discussion.id}`,
+      })),
+    ];
+    const revealed = (this.revealedMonacoAnnotations ??= new Set());
+    for (const { entry, id } of entries) {
+      const key = JSON.stringify([id, entry.side, entry.line]);
+      if (revealed.has(key)) {
+        continue;
+      }
+      const model = entry.side === 'old' ? this.originalModel : this.modifiedModel;
+      if (!model || commentEndLine(entry) < 1 || commentEndLine(entry) > model.getLineCount()) {
+        continue;
+      }
+      revealed.add(key);
+      this.revealMonacoLine(entry.side, commentEndLine(entry));
+      // A zone after the last visible line belongs to the following hidden region.
+      this.revealMonacoLine(entry.side, commentEndLine(entry) + 1);
+    }
+  }
+
+  private revealMonacoLine(side: Side, line: number) {
+    // Monaco exposes unchanged-region expansion only on its internal view model.
+    type DiffViewModel = {
+      ensureModifiedLineIsVisible?: (line: number, preference: number, tx: undefined) => void;
+      ensureOriginalLineIsVisible?: (line: number, preference: number, tx: undefined) => void;
+    };
+    const diffEditor = this.editor as
+      | (editor.IStandaloneDiffEditor & {
+          _diffModel?: { get(): DiffViewModel | undefined };
+        })
+      | null;
+    const model = side === 'old' ? this.originalModel : this.modifiedModel;
+    if (!model || line < 1 || line > model.getLineCount()) {
+      return;
+    }
+    const viewModel = diffEditor?._diffModel?.get();
+    if (side === 'old') {
+      viewModel?.ensureOriginalLineIsVisible?.(line, 0, undefined);
+    } else {
+      viewModel?.ensureModifiedLineIsVisible?.(line, 0, undefined);
+    }
+  }
+
   private getCurrentFile(index: number) {
     return this.files[index]!;
   }
 
   resetFileView() {
     ++_loadSerial;
+    this.revealedMonacoAnnotations = new Set();
+    this.monacoAnnotationsReady = false;
     if (this.activeFileViewKey !== undefined && this.editor) {
       const viewState = this.editor.saveViewState();
       if (viewState) {
@@ -335,6 +403,11 @@ export class FileLoadingMethods {
         diffEditor.getModifiedEditor().setScrollTop(0);
         diffEditor.getOriginalEditor().setScrollTop(0);
       }
+      this.monacoAnnotationsReady = true;
+      this.revealMonacoAnnotationLines();
+      if (focus) {
+        this.applyLineFocus(focus.side, focus.line);
+      }
       this.activeFileViewKey = viewKey;
       // Two rAFs: one for Monaco to commit view zones, one for the browser to paint.
       requestAnimationFrame(() => requestAnimationFrame(uncover));
@@ -405,11 +478,17 @@ export class FileLoadingMethods {
     originalEditor.updateOptions({ lineNumbers: renderSideBySide ? 'on' : 'off' });
 
     this.setupEditorClickHandlers(file.path, modifiedEditor, originalEditor);
+    this.editorClickDisposables.push(
+      diffEditor.onDidUpdateDiff(() => {
+        if (!isCurrentLoad()) {
+          return;
+        }
+        this.revealMonacoAnnotationLines();
+      }),
+    );
     this.updateDecorations();
     this.renderReviewNotes();
-    if (focus) {
-      this.applyLineFocus(focus.side, focus.line);
-    } else if (!viewState) {
+    if (!focus && !viewState) {
       this.applyInitialHunkFocus(file.path);
     }
   }
@@ -574,6 +653,7 @@ export class FileLoadingMethods {
     const generation = this.commitLoadGeneration;
     setTimeout(() => {
       if (serial === _loadSerial && generation === this.commitLoadGeneration) {
+        this.revealMonacoLine(side, line);
         this.setFocusedLine(side, line, true);
       }
     }, 100);

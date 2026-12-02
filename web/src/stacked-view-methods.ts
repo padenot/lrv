@@ -1,3 +1,4 @@
+import type { FileDiff } from '../../node_modules/@pierre/diffs/dist/components/FileDiff.js';
 import type {
   CodeView,
   CodeViewLineSelection,
@@ -122,7 +123,9 @@ export class StackedViewMethods {
   private stackedItemVersion: number;
   private stackedScrollUnsubscribe: (() => void) | null;
   private stackedRenderToken: number;
-  private stackedHydratedFiles: Set<string>;
+  private stackedHydrations: Map<string, Promise<void>>;
+  private stackedInstances: Map<string, FileDiff<StackedAnnotation>>;
+  private revealedStackedAnnotations: Map<string, Set<string>>;
   private stackedLastRangeSelection: CodeViewLineSelection | null;
   private stackedFileScrollOffsets?: Map<string, number>;
 
@@ -272,7 +275,31 @@ export class StackedViewMethods {
     if (!file || !this.isStacked || this.currentFileIsCommit || this.currentFileIndex !== index) {
       return;
     }
-    this.stackedCodeView?.scrollTo({
+    const view = this.stackedCodeView;
+    const { parseDiffFromFile } = await loadDiffsRuntime();
+    await this.hydrateStackedFile(file, parseDiffFromFile);
+    if (
+      view !== this.stackedCodeView ||
+      !this.isStacked ||
+      this.currentFileIsCommit ||
+      this.currentFileIndex !== index
+    ) {
+      return;
+    }
+    view?.render(true);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    if (
+      view !== this.stackedCodeView ||
+      this.currentFileIsCommit ||
+      this.currentFileIndex !== index
+    ) {
+      return;
+    }
+    const instance = this.stackedInstances.get(file.path);
+    if (instance) {
+      this.revealStackedLine(instance, line, this.toAnnotationSide(side));
+    }
+    view?.scrollTo({
       type: 'line',
       id: this.stackedItemId(file.path),
       lineNumber: line,
@@ -280,6 +307,21 @@ export class StackedViewMethods {
       align: 'center',
       behavior: 'instant',
     });
+  }
+
+  // revealLine expands expansionLineCount lines past the target; keep that to a few lines.
+  private revealStackedLine(
+    instance: FileDiff<StackedAnnotation>,
+    line: number,
+    side: AnnotationSide,
+  ) {
+    const options = instance.options;
+    instance.options = { ...options, expansionLineCount: 3 };
+    try {
+      instance.revealLine(line, side);
+    } finally {
+      instance.options = options;
+    }
   }
 
   clearStackedView() {
@@ -291,7 +333,9 @@ export class StackedViewMethods {
     this.stackedViewOptions = null;
     this.stackedItems = new Map();
     this.stackedFileMetadata = new Map();
-    this.stackedHydratedFiles = new Set();
+    this.stackedHydrations = new Map();
+    this.stackedInstances = new Map();
+    this.revealedStackedAnnotations = new Map();
     this.stackedLastRangeSelection = null;
     this.stackedDraft = null;
     this.stackedRenderToken = (this.stackedRenderToken ?? 0) + 1;
@@ -384,14 +428,51 @@ export class StackedViewMethods {
         this.renderStackedAnnotation(annotation as DiffLineAnnotation<StackedAnnotation>),
       // Expanding unmodified lines needs the full file contents, so load
       // them for every file the virtualizer renders.
-      onPostRender: (_node, _instance, phase, context) => {
-        if (phase !== 'unmount') {
-          const path = this.pathFromCodeViewContext(context);
-          void this.hydrateStackedFile(
-            this.files.find((file) => file.path === path),
-            parseDiffFromFile,
-          );
+      onPostRender: (_node, instance, phase, context) => {
+        const path = this.pathFromCodeViewContext(context);
+        if (phase === 'unmount') {
+          this.stackedInstances.delete(path);
+          return;
         }
+        if (!('revealLine' in instance)) {
+          return;
+        }
+        this.stackedInstances.set(path, instance);
+        // Defer expansion until the current render has finished committing.
+        queueMicrotask(() => {
+          if (this.stackedInstances.get(path) !== instance) {
+            return;
+          }
+          if (this.stackedFileMetadata.get(path)?.isPartial) {
+            return;
+          }
+          let revealed = this.revealedStackedAnnotations.get(path);
+          if (!revealed) {
+            revealed = new Set();
+            this.revealedStackedAnnotations.set(path, revealed);
+          }
+          for (const annotation of this.stackedAnnotationsForFile(path)) {
+            const metadata = annotation.metadata!;
+            const id =
+              metadata.kind === 'comment'
+                ? `comment:${metadata.index}`
+                : metadata.kind === 'review-note'
+                  ? `note:${metadata.note.id ?? metadata.note.body}`
+                  : metadata.kind === 'discussion'
+                    ? `discussion:${metadata.discussion.id}`
+                    : 'draft';
+            const key = JSON.stringify([id, annotation.side, annotation.lineNumber]);
+            if (revealed.has(key)) {
+              continue;
+            }
+            revealed.add(key);
+            this.revealStackedLine(instance, annotation.lineNumber, annotation.side);
+          }
+        });
+        void this.hydrateStackedFile(
+          this.files.find((file) => file.path === path),
+          parseDiffFromFile,
+        );
       },
       unsafeCSS: this.stackedDiffsCss(),
     };
@@ -413,6 +494,7 @@ export class StackedViewMethods {
     if (!this.stackedCodeView || !this.stackedViewOptions) {
       return;
     }
+    this.revealedStackedAnnotations.clear();
     this.stackedViewOptions = { ...this.stackedViewOptions, diffStyle: this.stackedDiffStyle() };
     this.stackedCodeView.setOptions(this.stackedViewOptions);
   }
@@ -449,10 +531,19 @@ export class StackedViewMethods {
     file: DiffFile | undefined,
     parseDiffFromFile: ParseDiffFromFile,
   ) {
-    if (!file || file.is_binary || this.stackedHydratedFiles.has(file.path)) {
+    if (!file || file.is_binary) {
       return;
     }
-    this.stackedHydratedFiles.add(file.path);
+    const pending = this.stackedHydrations.get(file.path);
+    if (pending) {
+      return pending;
+    }
+    const hydration = this.hydrateStackedFileContents(file, parseDiffFromFile);
+    this.stackedHydrations.set(file.path, hydration);
+    return hydration;
+  }
+
+  private async hydrateStackedFileContents(file: DiffFile, parseDiffFromFile: ParseDiffFromFile) {
     const renderToken = this.stackedRenderToken;
     const generation = this.commitLoadGeneration;
     const view = this.stackedCodeView;
@@ -477,6 +568,7 @@ export class StackedViewMethods {
       annotations: this.stackedAnnotationsForFile(file.path),
       version: ++this.stackedItemVersion,
     };
+    this.revealedStackedAnnotations.delete(file.path);
     this.stackedFileMetadata.set(file.path, metadata);
     this.stackedItems.set(file.path, nextItem);
     if (this.stackedCodeView?.updateItem(nextItem)) {

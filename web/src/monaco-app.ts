@@ -138,6 +138,8 @@ export class MonacoApp {
   declare loadCommit: (idx: number) => Promise<void>;
   declare nextCommit: () => void;
   declare previousCommit: () => void;
+  declare updateDecorations: AppContext['updateDecorations'];
+  declare revealMonacoAnnotationLines: AppContext['revealMonacoAnnotationLines'];
   declare loadFile: (index: number) => Promise<void>;
   declare loadCommitView: () => void;
   declare showSettingsModal: () => void;
@@ -210,6 +212,8 @@ export class MonacoApp {
     this.commentManager.onChange(() => {
       this.persistComments();
       this.updateUI();
+      this.revealMonacoAnnotationLines();
+      this.updateDecorations();
       if (this.isStacked) {
         this.renderStackedComments();
       }

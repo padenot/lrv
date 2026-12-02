@@ -11148,12 +11148,18 @@ var FileListMethods = class {
 			});
 		}
 	}
+	selectingFileTreePath;
 	selectFileTreePath(path) {
 		const tree = this.fileTree;
 		if (!tree) return;
-		for (const selectedPath of tree.getSelectedPaths()) if (selectedPath !== path) tree.getItem(selectedPath)?.deselect();
-		tree.getItem(path)?.select();
-		tree.focusPath(path);
+		this.selectingFileTreePath = true;
+		try {
+			for (const selectedPath of tree.getSelectedPaths()) if (selectedPath !== path) tree.getItem(selectedPath)?.deselect();
+			tree.getItem(path)?.select();
+			tree.focusPath(path);
+		} finally {
+			this.selectingFileTreePath = false;
+		}
 	}
 	renderFileList() {
 		const list = document.getElementById("file-list");
@@ -11210,7 +11216,7 @@ var FileListMethods = class {
 				const selected = paths[0];
 				if (!selected) return;
 				const index = pathToIndex.get(selected);
-				if (index === void 0) return;
+				if (index === void 0 || this.selectingFileTreePath) return;
 				if (this.isStacked) this.scrollToFileInStacked(index);
 				else this.loadFile(index);
 			},
@@ -11460,11 +11466,55 @@ var FileLoadingMethods = class {
 	editorClickDisposables;
 	activeFileViewKey;
 	fileViewStates;
+	revealedMonacoAnnotations;
+	monacoAnnotationsReady;
+	revealMonacoAnnotationLines() {
+		const file = this.files[this.currentFileIndex];
+		if (!file || this.currentFileIsCommit || !this.monacoAnnotationsReady) return;
+		const entries = [
+			...this.commentManager.getCommentsForFileIndexed(file.path).map(({ comment, index }) => ({
+				entry: comment,
+				id: `comment:${index}`
+			})),
+			...this.reviewNoteManager.getNotesForFile(file.path).map((note) => ({
+				entry: note,
+				id: `note:${note.id ?? note.body}`
+			})),
+			...this.discussionManager.getForFile(file.path).map((discussion) => ({
+				entry: discussion,
+				id: `discussion:${discussion.id}`
+			}))
+		];
+		const revealed = this.revealedMonacoAnnotations ??= /* @__PURE__ */ new Set();
+		for (const { entry, id } of entries) {
+			const key = JSON.stringify([
+				id,
+				entry.side,
+				entry.line
+			]);
+			if (revealed.has(key)) continue;
+			const model = entry.side === "old" ? this.originalModel : this.modifiedModel;
+			if (!model || commentEndLine(entry) < 1 || commentEndLine(entry) > model.getLineCount()) continue;
+			revealed.add(key);
+			this.revealMonacoLine(entry.side, commentEndLine(entry));
+			this.revealMonacoLine(entry.side, commentEndLine(entry) + 1);
+		}
+	}
+	revealMonacoLine(side, line) {
+		const diffEditor = this.editor;
+		const model = side === "old" ? this.originalModel : this.modifiedModel;
+		if (!model || line < 1 || line > model.getLineCount()) return;
+		const viewModel = diffEditor?._diffModel?.get();
+		if (side === "old") viewModel?.ensureOriginalLineIsVisible?.(line, 0, void 0);
+		else viewModel?.ensureModifiedLineIsVisible?.(line, 0, void 0);
+	}
 	getCurrentFile(index) {
 		return this.files[index];
 	}
 	resetFileView() {
 		++_loadSerial;
+		this.revealedMonacoAnnotations = /* @__PURE__ */ new Set();
+		this.monacoAnnotationsReady = false;
 		if (this.activeFileViewKey !== void 0 && this.editor) {
 			const viewState = this.editor.saveViewState();
 			if (viewState) (this.fileViewStates ??= /* @__PURE__ */ new Map()).set(this.activeFileViewKey, viewState);
@@ -11691,6 +11741,9 @@ var FileLoadingMethods = class {
 				diffEditor.getModifiedEditor().setScrollTop(0);
 				diffEditor.getOriginalEditor().setScrollTop(0);
 			}
+			this.monacoAnnotationsReady = true;
+			this.revealMonacoAnnotationLines();
+			if (focus) this.applyLineFocus(focus.side, focus.line);
 			this.activeFileViewKey = viewKey;
 			requestAnimationFrame(() => requestAnimationFrame(uncover));
 		};
@@ -11745,10 +11798,13 @@ var FileLoadingMethods = class {
 		modifiedEditor.updateOptions({ lineNumbers: "on" });
 		originalEditor.updateOptions({ lineNumbers: renderSideBySide ? "on" : "off" });
 		this.setupEditorClickHandlers(file.path, modifiedEditor, originalEditor);
+		this.editorClickDisposables.push(diffEditor.onDidUpdateDiff(() => {
+			if (!isCurrentLoad()) return;
+			this.revealMonacoAnnotationLines();
+		}));
 		this.updateDecorations();
 		this.renderReviewNotes();
-		if (focus) this.applyLineFocus(focus.side, focus.line);
-		else if (!viewState) this.applyInitialHunkFocus(file.path);
+		if (!focus && !viewState) this.applyInitialHunkFocus(file.path);
 	}
 	setupEditorClickHandlers(filePath, modifiedEditor, originalEditor) {
 		this.editorClickDisposables?.forEach((disposable) => disposable.dispose());
@@ -11812,7 +11868,10 @@ var FileLoadingMethods = class {
 		const serial = _loadSerial;
 		const generation = this.commitLoadGeneration;
 		setTimeout(() => {
-			if (serial === _loadSerial && generation === this.commitLoadGeneration) this.setFocusedLine(side, line, true);
+			if (serial === _loadSerial && generation === this.commitLoadGeneration) {
+				this.revealMonacoLine(side, line);
+				this.setFocusedLine(side, line, true);
+			}
 		}, 100);
 	}
 	applyInitialHunkFocus(filePath) {
@@ -12939,6 +12998,7 @@ var CommentsUIMethods = class {
 //#region web/src/review-note-methods.ts
 var ReviewNoteMethods = class {
 	renderReviewNotes() {
+		this.revealMonacoAnnotationLines();
 		this.renderMonacoReviewNotes();
 		this.renderStackedReviewNotes();
 	}
@@ -14336,7 +14396,9 @@ var StackedViewMethods = class {
 	stackedItemVersion;
 	stackedScrollUnsubscribe;
 	stackedRenderToken;
-	stackedHydratedFiles;
+	stackedHydrations;
+	stackedInstances;
+	revealedStackedAnnotations;
 	stackedLastRangeSelection;
 	stackedFileScrollOffsets;
 	showStackedView() {
@@ -14445,7 +14507,16 @@ var StackedViewMethods = class {
 		await this.scrollToFileInStacked(index);
 		const file = this.files[index];
 		if (!file || !this.isStacked || this.currentFileIsCommit || this.currentFileIndex !== index) return;
-		this.stackedCodeView?.scrollTo({
+		const view = this.stackedCodeView;
+		const { parseDiffFromFile } = await loadDiffsRuntime();
+		await this.hydrateStackedFile(file, parseDiffFromFile);
+		if (view !== this.stackedCodeView || !this.isStacked || this.currentFileIsCommit || this.currentFileIndex !== index) return;
+		view?.render(true);
+		await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+		if (view !== this.stackedCodeView || this.currentFileIsCommit || this.currentFileIndex !== index) return;
+		const instance = this.stackedInstances.get(file.path);
+		if (instance) this.revealStackedLine(instance, line, this.toAnnotationSide(side));
+		view?.scrollTo({
 			type: "line",
 			id: this.stackedItemId(file.path),
 			lineNumber: line,
@@ -14453,6 +14524,18 @@ var StackedViewMethods = class {
 			align: "center",
 			behavior: "instant"
 		});
+	}
+	revealStackedLine(instance, line, side) {
+		const options = instance.options;
+		instance.options = {
+			...options,
+			expansionLineCount: 3
+		};
+		try {
+			instance.revealLine(line, side);
+		} finally {
+			instance.options = options;
+		}
 	}
 	clearStackedView() {
 		this.stackedItemVersion ??= 0;
@@ -14463,7 +14546,9 @@ var StackedViewMethods = class {
 		this.stackedViewOptions = null;
 		this.stackedItems = /* @__PURE__ */ new Map();
 		this.stackedFileMetadata = /* @__PURE__ */ new Map();
-		this.stackedHydratedFiles = /* @__PURE__ */ new Set();
+		this.stackedHydrations = /* @__PURE__ */ new Map();
+		this.stackedInstances = /* @__PURE__ */ new Map();
+		this.revealedStackedAnnotations = /* @__PURE__ */ new Map();
 		this.stackedLastRangeSelection = null;
 		this.stackedDraft = null;
 		this.stackedRenderToken = (this.stackedRenderToken ?? 0) + 1;
@@ -14531,11 +14616,36 @@ var StackedViewMethods = class {
 			onSelectedLinesChange: (selection) => this.rememberStackedSelection(selection),
 			onLineSelected: (range, context) => this.showStackedDraftFromSelection(this.pathFromCodeViewContext(context), range),
 			renderAnnotation: (annotation) => this.renderStackedAnnotation(annotation),
-			onPostRender: (_node, _instance, phase, context) => {
-				if (phase !== "unmount") {
-					const path = this.pathFromCodeViewContext(context);
-					this.hydrateStackedFile(this.files.find((file) => file.path === path), parseDiffFromFile);
+			onPostRender: (_node, instance, phase, context) => {
+				const path = this.pathFromCodeViewContext(context);
+				if (phase === "unmount") {
+					this.stackedInstances.delete(path);
+					return;
 				}
+				if (!("revealLine" in instance)) return;
+				this.stackedInstances.set(path, instance);
+				queueMicrotask(() => {
+					if (this.stackedInstances.get(path) !== instance) return;
+					if (this.stackedFileMetadata.get(path)?.isPartial) return;
+					let revealed = this.revealedStackedAnnotations.get(path);
+					if (!revealed) {
+						revealed = /* @__PURE__ */ new Set();
+						this.revealedStackedAnnotations.set(path, revealed);
+					}
+					for (const annotation of this.stackedAnnotationsForFile(path)) {
+						const metadata = annotation.metadata;
+						const id = metadata.kind === "comment" ? `comment:${metadata.index}` : metadata.kind === "review-note" ? `note:${metadata.note.id ?? metadata.note.body}` : metadata.kind === "discussion" ? `discussion:${metadata.discussion.id}` : "draft";
+						const key = JSON.stringify([
+							id,
+							annotation.side,
+							annotation.lineNumber
+						]);
+						if (revealed.has(key)) continue;
+						revealed.add(key);
+						this.revealStackedLine(instance, annotation.lineNumber, annotation.side);
+					}
+				});
+				this.hydrateStackedFile(this.files.find((file) => file.path === path), parseDiffFromFile);
 			},
 			unsafeCSS: this.stackedDiffsCss()
 		};
@@ -14552,6 +14662,7 @@ var StackedViewMethods = class {
 	}
 	updateStackedDiffStyle() {
 		if (!this.stackedCodeView || !this.stackedViewOptions) return;
+		this.revealedStackedAnnotations.clear();
 		this.stackedViewOptions = {
 			...this.stackedViewOptions,
 			diffStyle: this.stackedDiffStyle()
@@ -14577,8 +14688,14 @@ var StackedViewMethods = class {
 		return item;
 	}
 	async hydrateStackedFile(file, parseDiffFromFile) {
-		if (!file || file.is_binary || this.stackedHydratedFiles.has(file.path)) return;
-		this.stackedHydratedFiles.add(file.path);
+		if (!file || file.is_binary) return;
+		const pending = this.stackedHydrations.get(file.path);
+		if (pending) return pending;
+		const hydration = this.hydrateStackedFileContents(file, parseDiffFromFile);
+		this.stackedHydrations.set(file.path, hydration);
+		return hydration;
+	}
+	async hydrateStackedFileContents(file, parseDiffFromFile) {
 		const renderToken = this.stackedRenderToken;
 		const generation = this.commitLoadGeneration;
 		const view = this.stackedCodeView;
@@ -14592,6 +14709,7 @@ var StackedViewMethods = class {
 			annotations: this.stackedAnnotationsForFile(file.path),
 			version: ++this.stackedItemVersion
 		};
+		this.revealedStackedAnnotations.delete(file.path);
 		this.stackedFileMetadata.set(file.path, metadata);
 		this.stackedItems.set(file.path, nextItem);
 		if (this.stackedCodeView?.updateItem(nextItem)) this.stackedCodeView.render(true);
@@ -15143,6 +15261,8 @@ var MonacoApp = class {
 		this.commentManager.onChange(() => {
 			this.persistComments();
 			this.updateUI();
+			this.revealMonacoAnnotationLines();
+			this.updateDecorations();
 			if (this.isStacked) this.renderStackedComments();
 			this.renderCommitMessagePanel();
 			if (this.currentFileIsCommit) this.loadCommitView();
