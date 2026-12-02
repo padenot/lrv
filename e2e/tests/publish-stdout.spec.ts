@@ -12,6 +12,7 @@ test('Finish prints remaining comments and published URLs to stdout and exits', 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lrv-publish-stdout-'));
   const calls: string[] = [];
   const inlineBodies: string[] = [];
+  const replies: Record<string, string>[] = [];
   let base = '';
   const conduit = createServer((request, response) => {
     const method = request.url?.split('/').pop() ?? '';
@@ -45,16 +46,25 @@ test('Finish prints remaining comments and published URLs to stdout and exits', 
         },
       },
       'transaction.search': { data: [] },
-      'differential.createinline': {},
-      'differential.createcomment': {},
+      'differential.revision.edit': {},
     };
     let body = '';
     request.on('data', (data: Buffer) => {
       body += data.toString();
     });
     request.on('end', () => {
-      if (method === 'differential.createinline') {
-        inlineBodies.push(new URLSearchParams(body).get('content') ?? '');
+      if (method === 'differential.revision.edit') {
+        const params = new URLSearchParams(body);
+        for (const [key, value] of params) {
+          const content = key.match(/^(transactions\[\d+\]\[value\])\[content\]$/);
+          if (content) {
+            inlineBodies.push(value);
+            const parent = params.get(`${content[1]}[replyToCommentPHID]`);
+            if (parent) {
+              replies.push({ content: value, parent });
+            }
+          }
+        }
       }
       response.setHeader('Content-Type', 'application/json');
       response.end(
@@ -151,6 +161,13 @@ test('Finish prints remaining comments and published URLs to stdout and exits', 
         side: 'new',
         body: 'Publish this',
       });
+      window.__APP!.commentManager.addComment({
+        file: 'a.txt',
+        line: 1,
+        side: 'new',
+        body: '+1',
+        in_reply_to: { id: 'PHID-XCMT-parent', origin: 'host', body: 'Fix this' },
+      });
       const manager = window.__APP!.reviewNoteManager;
       manager.getNotes().forEach((note) =>
         manager.updateNote(note, {
@@ -162,10 +179,10 @@ test('Finish prints remaining comments and published URLs to stdout and exits', 
     await page.locator('#publish-commit').click();
     await page.locator('.publish-revision').click();
     await expect(page.locator('#publish-commit')).toHaveText('Published ✓');
-    expect(calls.filter((method) => method === 'differential.createinline')).toHaveLength(2);
-    expect(calls).toContain('differential.createcomment');
+    expect(calls.filter((method) => method === 'differential.revision.edit')).toHaveLength(1);
     expect(inlineBodies).toEqual(expect.arrayContaining(['Publish this', 'Edited agent finding']));
     expect(inlineBodies).not.toContain('Agent finding');
+    expect(replies).toEqual([{ content: '+1', parent: 'PHID-XCMT-parent' }]);
     await page.locator('#submit-review').click();
     await page.locator('.confirm-submit-btn').click();
     await expect.poll(() => server.exitCode).toBe(0);

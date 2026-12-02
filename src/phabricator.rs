@@ -159,10 +159,18 @@ struct TransactionData {
 #[derive(Debug, Deserialize)]
 struct CommentData {
     id: serde_json::Value,
+    phid: Option<String>,
     #[serde(rename = "authorPHID")]
     author_phid: Option<String>,
     removed: Option<bool>,
     content: CommentContent,
+}
+
+impl CommentData {
+    /// The comment's PHID, which a reply to it names, else its numeric id.
+    fn note_id(&self) -> String {
+        self.phid.clone().unwrap_or_else(|| self.id.to_string())
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -456,7 +464,7 @@ impl PhabricatorClient {
                 .or(transaction.author_phid.as_ref());
             notes.push(ReviewNote {
                 origin: NoteOrigin::Host,
-                id: Some(comment.id.to_string()),
+                id: Some(comment.note_id()),
                 file: file_path.to_string(),
                 line: line.clone(),
                 side,
@@ -492,7 +500,7 @@ impl PhabricatorClient {
                 .as_ref()
                 .or(transaction.author_phid.as_ref());
             notes.push(ReviewNote::overall(
-                Some(comment.id.to_string()),
+                Some(comment.note_id()),
                 body.to_string(),
                 author_phid.and_then(|phid| users.get(phid).cloned()),
                 None,
@@ -542,7 +550,8 @@ pub struct FileBlobs {
 /// changes are left out, as no inline comment can anchor to them.
 pub type DiffBlobs = HashMap<String, FileBlobs>;
 
-/// A draft inline comment: `length` is the number of lines it covers.
+/// An inline comment to publish: `length` is the number of lines it covers. A reply names the
+/// PHID of the published inline it answers, and Phabricator puts it on that inline's lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InlineDraft {
     pub file: String,
@@ -550,6 +559,7 @@ pub struct InlineDraft {
     pub line: usize,
     pub length: usize,
     pub body: String,
+    pub reply_to: Option<String>,
 }
 
 /// Everything to publish on one revision.
@@ -558,13 +568,6 @@ pub struct RevisionPublish {
     pub inlines: Vec<InlineDraft>,
     pub comment: Option<String>,
     pub action: ReviewAction,
-}
-
-/// How far publishing a revision got, so that retrying after a failure doesn't repeat it.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct PublishProgress {
-    pub inlines_created: usize,
-    pub published: bool,
 }
 
 /// Build the inlines and general comment for one revision.
@@ -592,12 +595,20 @@ pub fn build_revision_publish(
             CommentLine::Single(line) => (line, 1),
             CommentLine::Range((start, end)) => (start, end - start + 1),
         };
+        // Only inline comments imported from Phabricator have a comment PHID as their id.
+        let reply_to = comment
+            .in_reply_to
+            .as_ref()
+            .and_then(|note| note.id.as_ref())
+            .filter(|id| id.starts_with("PHID-XCMT-"))
+            .cloned();
         revision.inlines.push(InlineDraft {
             file: comment.file.clone(),
             is_new_file: comment.side == Side::New,
             line,
             length,
             body: comment.body.clone(),
+            reply_to,
         });
     }
     if let Some(overall) = overall_comment.filter(|s| !s.trim().is_empty()) {
@@ -953,62 +964,57 @@ impl PhabricatorClient {
         })
     }
 
-    async fn create_inline(&self, diff_id: u64, inline: &InlineDraft) -> Result<()> {
-        let _: serde_json::Value = self
-            .conduit(
-                "differential.createinline",
-                vec![
-                    ("diffID".to_string(), diff_id.to_string()),
-                    ("filePath".to_string(), inline.file.clone()),
-                    // Phabricator wants 1/0; `true` is read as false.
-                    (
-                        "isNewFile".to_string(),
-                        u8::from(inline.is_new_file).to_string(),
-                    ),
-                    ("lineNumber".to_string(), inline.line.to_string()),
-                    // The number of lines after the first.
-                    ("lineLength".to_string(), (inline.length - 1).to_string()),
-                    ("content".to_string(), inline.body.clone()),
-                ],
-            )
-            .await?;
-        Ok(())
-    }
-
-    /// Publish a revision's review: create its inline comments as drafts, then post the comment
-    /// (and verdict) with the drafts attached. `progress` records how far it got, so that calling
-    /// this again after an error continues instead of creating the inlines twice.
+    /// Publish a revision's review in one `differential.revision.edit`: its inline comments,
+    /// general comment and verdict. Phabricator validates every transaction before applying any,
+    /// so a failed publish leaves nothing behind and can simply be retried.
     pub async fn publish_revision(
         &self,
         revision: u32,
         diff_id: u64,
         publish: &RevisionPublish,
-        progress: &mut PublishProgress,
     ) -> Result<()> {
-        if progress.published {
-            return Ok(());
+        let mut params = vec![("objectIdentifier".to_string(), format!("D{revision}"))];
+        let mut count = 0;
+        let mut push = |kind: &str, values: Vec<(&str, String)>| {
+            let tx = format!("transactions[{count}]");
+            count += 1;
+            params.push((format!("{tx}[type]"), kind.to_string()));
+            for (key, value) in values {
+                let key = if key.is_empty() {
+                    format!("{tx}[value]")
+                } else {
+                    format!("{tx}[value][{key}]")
+                };
+                params.push((key, value));
+            }
+        };
+        for inline in &publish.inlines {
+            let values = match &inline.reply_to {
+                // A reply may not name a location: it goes on the lines of the inline it answers.
+                Some(phid) => vec![
+                    ("content", inline.body.clone()),
+                    ("replyToCommentPHID", phid.clone()),
+                ],
+                None => vec![
+                    ("diff", diff_id.to_string()),
+                    ("path", inline.file.clone()),
+                    ("line", inline.line.to_string()),
+                    ("length", inline.length.to_string()),
+                    ("isNewFile", u8::from(inline.is_new_file).to_string()),
+                    ("content", inline.body.clone()),
+                ],
+            };
+            push("inline", values);
         }
-        for inline in publish.inlines.iter().skip(progress.inlines_created) {
-            self.create_inline(diff_id, inline).await?;
-            progress.inlines_created += 1;
+        if let Some(comment) = &publish.comment {
+            push("comment", vec![("", comment.clone())]);
         }
-        let mut params = vec![
-            ("revision_id".to_string(), revision.to_string()),
-            (
-                "message".to_string(),
-                publish.comment.clone().unwrap_or_default(),
-            ),
-            ("attach_inlines".to_string(), "1".to_string()),
-        ];
         match publish.action {
             ReviewAction::Comment => {}
-            ReviewAction::Accept => params.push(("action".to_string(), "accept".to_string())),
-            ReviewAction::RequestChanges => {
-                params.push(("action".to_string(), "reject".to_string()))
-            }
+            ReviewAction::Accept => push("accept", vec![("", "true".to_string())]),
+            ReviewAction::RequestChanges => push("reject", vec![("", "true".to_string())]),
         }
-        let _: serde_json::Value = self.conduit("differential.createcomment", params).await?;
-        progress.published = true;
+        let _: serde_json::Value = self.conduit("differential.revision.edit", params).await?;
         Ok(())
     }
 }
@@ -1116,7 +1122,8 @@ pub struct Publisher {
     /// The blobs of each commit's files.
     blobs: Vec<DiffBlobs>,
     validation: tokio::sync::OnceCell<Validation>,
-    attempts: tokio::sync::Mutex<HashMap<String, (RevisionPublish, PublishProgress)>>,
+    /// The revisions published so far, by id.
+    published: tokio::sync::Mutex<HashSet<String>>,
     refreshed: tokio::sync::Mutex<HashMap<String, ReviewState>>,
 }
 
@@ -1153,16 +1160,11 @@ impl Publisher {
             })
             .ok()
             .unwrap();
-        publisher.attempts.try_lock().unwrap().insert(
-            "D123".into(),
-            (
-                build_revision_publish(&[], Some("review"), ReviewAction::Comment),
-                PublishProgress {
-                    inlines_created: 0,
-                    published: true,
-                },
-            ),
-        );
+        publisher
+            .published
+            .try_lock()
+            .unwrap()
+            .insert("D123".into());
         publisher
     }
 
@@ -1171,7 +1173,7 @@ impl Publisher {
             targets,
             blobs: diffs.iter().map(diff_blobs).collect(),
             validation: Default::default(),
-            attempts: Default::default(),
+            published: Default::default(),
             refreshed: Default::default(),
         }
     }
@@ -1320,7 +1322,7 @@ impl Publisher {
 
     pub async fn statuses(&self) -> Vec<RevisionStatusInfo> {
         let validation = self.validate().await;
-        let attempts = self.attempts.lock().await;
+        let published = self.published.lock().await;
         let refreshed = self.refreshed.lock().await;
         validation
             .revisions
@@ -1330,7 +1332,7 @@ impl Publisher {
                 if let Some(state) = refreshed.get(&r.id) {
                     state.apply_to(&mut r);
                 }
-                r.published = attempts.get(&r.id).is_some_and(|(_, p)| p.published);
+                r.published = published.contains(&r.id);
                 r
             })
             .collect()
@@ -1383,18 +1385,10 @@ impl Publisher {
         {
             anyhow::bail!("Nothing to publish");
         }
-        let mut attempts = self.attempts.lock().await;
-        let (last, progress) = attempts
-            .entry(id.into())
-            .or_insert_with(|| (revision.clone(), PublishProgress::default()));
-        if progress.published {
+        // Held while publishing, so that the same review can't be published twice.
+        let mut published = self.published.lock().await;
+        if published.contains(id) {
             anyhow::bail!("Revision already published");
-        }
-        if *last != revision {
-            if progress.inlines_created > 0 {
-                anyhow::bail!("The review changed after a failed publish left draft inlines; restore the original review before retrying");
-            }
-            *last = revision.clone();
         }
         let client = validation
             .client
@@ -1402,9 +1396,10 @@ impl Publisher {
             .context("No Phabricator client")?;
         let revision_id = id[1..].parse()?;
         client
-            .publish_revision(revision_id, target.diff_id, &revision, progress)
+            .publish_revision(revision_id, target.diff_id, &revision)
             .await?;
-        drop(attempts);
+        published.insert(id.into());
+        drop(published);
 
         let refreshed = async {
             let (mut revisions, responsible) = client
@@ -1960,7 +1955,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn publishing_filters_commits_resumes_inlines_and_rejects_duplicates() {
+    async fn publishing_filters_commits_retries_and_rejects_duplicates() {
         use super::{PhabricatorClient, Publisher};
         use axum::{
             extract::{Path, State},
@@ -1977,7 +1972,7 @@ mod tests {
         ) -> Json<serde_json::Value> {
             let mut calls = calls.lock().await;
             let fail =
-                method == "differential.createcomment" && !calls.iter().any(|(m, _)| m == &method);
+                method == "differential.revision.edit" && !calls.iter().any(|(m, _)| m == &method);
             calls.push((method, params));
             Json(if fail {
                 serde_json::json!({"error_code": "ERR", "error_info": "retry me", "result": null})
@@ -1998,23 +1993,32 @@ mod tests {
         let mut validation = publisher.validation.take().unwrap();
         validation.client = Some(PhabricatorClient::new(base, "test-token".into()).unwrap());
         publisher.validation.set(validation).ok().unwrap();
-        publisher.attempts.lock().await.clear();
+        publisher.published.lock().await.clear();
+        let reply = Comment {
+            body: "Agreed.".into(),
+            in_reply_to: Some(ReplyTarget {
+                origin: crate::types::NoteOrigin::Host,
+                id: Some("PHID-XCMT-parent".into()),
+                author: Some("alice".into()),
+                body: "Why?".into(),
+                source_url: None,
+            }),
+            ..comment("b.rs", CommentLine::Single(2), Side::New, Some(0))
+        };
         let comments = vec![
             comment("a.rs", CommentLine::Range((5, 8)), Side::Old, Some(0)),
             comment("other.rs", CommentLine::Single(1), Side::New, Some(1)),
+            reply,
         ];
         let result = publisher
-            .publish_revision("D123", &comments, Some("overall"), ReviewAction::Comment)
+            .publish_revision("D123", &comments, Some("overall"), ReviewAction::Accept)
             .await;
         assert!(result.unwrap_err().to_string().contains("retry me"));
         assert!(publisher.published_urls().await.is_empty());
-        let changed = publisher
-            .publish_revision("D123", &comments, Some("changed"), ReviewAction::Comment)
-            .await;
-        assert!(changed.unwrap_err().to_string().contains("review changed"));
+        // Nothing was published, so the review may change before the retry.
         assert_eq!(
             publisher
-                .publish_revision("D123", &comments, Some("overall"), ReviewAction::Comment)
+                .publish_revision("D123", &comments, Some("changed"), ReviewAction::Accept)
                 .await
                 .unwrap()
                 .url,
@@ -2022,7 +2026,7 @@ mod tests {
         );
         assert_eq!(
             publisher
-                .publish_revision("D123", &comments, Some("overall"), ReviewAction::Comment)
+                .publish_revision("D123", &comments, Some("changed"), ReviewAction::Accept)
                 .await
                 .unwrap_err()
                 .to_string(),
@@ -2033,21 +2037,37 @@ mod tests {
             vec!["https://phab.example/D123"]
         );
         let calls = calls.lock().await;
-        let inlines: Vec<_> = calls
+        let edits: Vec<_> = calls
             .iter()
-            .filter(|(m, _)| m == "differential.createinline")
+            .filter(|(m, _)| m == "differential.revision.edit")
             .collect();
-        let comments: Vec<_> = calls
-            .iter()
-            .filter(|(m, _)| m == "differential.createcomment")
-            .collect();
-        assert_eq!(inlines.len(), 1);
-        assert_eq!(comments.len(), 2);
-        assert_eq!(inlines[0].1["filePath"], "a.rs");
-        assert_eq!(inlines[0].1["isNewFile"], "0");
-        assert_eq!(inlines[0].1["lineLength"], "3");
-        assert_eq!(comments[0].1["message"], "overall");
-        assert_eq!(comments[0].1["attach_inlines"], "1");
+        assert_eq!(edits.len(), 2);
+        let params = &edits[1].1;
+        let expected: HashMap<String, String> = [
+            ("objectIdentifier", "D123"),
+            ("transactions[0][type]", "inline"),
+            ("transactions[0][value][diff]", "1"),
+            ("transactions[0][value][path]", "a.rs"),
+            ("transactions[0][value][line]", "5"),
+            ("transactions[0][value][length]", "4"),
+            ("transactions[0][value][isNewFile]", "0"),
+            ("transactions[0][value][content]", "body of a.rs"),
+            ("transactions[1][type]", "inline"),
+            ("transactions[1][value][content]", "Agreed."),
+            (
+                "transactions[1][value][replyToCommentPHID]",
+                "PHID-XCMT-parent",
+            ),
+            ("transactions[2][type]", "comment"),
+            ("transactions[2][value]", "changed"),
+            ("transactions[3][type]", "accept"),
+            ("transactions[3][value]", "true"),
+            ("api.token", "test-token"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        assert_eq!(params, &expected);
         server.abort();
     }
 
@@ -2092,7 +2112,7 @@ mod tests {
                     })]
                 }})
             } else {
-                assert_eq!(method, "differential.createcomment");
+                assert_eq!(method, "differential.revision.edit");
                 serde_json::json!({})
             };
             Json(serde_json::json!({"result": result, "error_code": null}))
@@ -2115,7 +2135,7 @@ mod tests {
         revision.via_group = true;
         revision.reviewers_pending = 2;
         publisher.validation.set(validation).ok().unwrap();
-        publisher.attempts.lock().await.clear();
+        publisher.published.lock().await.clear();
         let info = publisher
             .publish_revision("D123", &[], Some("review"), action)
             .await
@@ -2177,13 +2197,13 @@ mod tests {
         let mut validation = publisher.validation.take().unwrap();
         validation.revisions[0].own = true;
         publisher.validation.set(validation).ok().unwrap();
-        publisher.attempts.lock().await.clear();
+        publisher.published.lock().await.clear();
         let error = publisher
             .publish_revision("D123", &[], None, ReviewAction::Accept)
             .await
             .unwrap_err();
         assert!(error.to_string().contains("your own revision"));
-        assert!(publisher.attempts.lock().await.is_empty());
+        assert!(publisher.published.lock().await.is_empty());
     }
 
     #[test]
@@ -2225,7 +2245,37 @@ mod tests {
         let plan = build_revision_publish(&[address, reply], None, ReviewAction::Comment);
         assert_eq!(plan.inlines.len(), 1);
         assert_eq!(plan.inlines[0].body, "Because of the cache.");
+        // Only a Phabricator comment PHID makes a threaded reply.
+        assert_eq!(plan.inlines[0].reply_to, None);
         assert_eq!(plan.comment, None);
+    }
+
+    #[test]
+    fn host_notes_are_identified_by_comment_phid() {
+        let client =
+            super::PhabricatorClient::new("http://phab.example".into(), "t".into()).unwrap();
+        let revision: super::RevisionData =
+            serde_json::from_value(serde_json::json!({"id": 1, "fields": {}})).unwrap();
+        let comment = |phid: Option<&str>| {
+            serde_json::json!({
+                "id": 7,
+                "phid": phid,
+                "authorPHID": null,
+                "removed": false,
+                "content": {"raw": "Why?"}
+            })
+        };
+        let transaction: super::TransactionData = serde_json::from_value(serde_json::json!({
+            "type": "inline",
+            "authorPHID": null,
+            "fields": {"path": "a.rs", "line": 3, "length": 1, "isNewFile": true},
+            "comments": [comment(Some("PHID-XCMT-1")), comment(None)]
+        }))
+        .unwrap();
+        let mut notes = Vec::new();
+        client.append_inline_notes(&mut notes, &revision, &transaction, &HashMap::new(), false);
+        let ids: Vec<_> = notes.iter().map(|note| note.id.as_deref()).collect();
+        assert_eq!(ids, [Some("PHID-XCMT-1"), Some("7")]);
     }
 
     #[test]

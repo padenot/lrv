@@ -13822,10 +13822,6 @@ var PublishDialogMethods = class {
 			this.renderSubmitComments(preview, plainComments).then(() => {
 				if (generation !== rendering) preview.remove();
 			});
-			panel.appendChild(el("p", {
-				className: "submit-publish-note",
-				text: `Any unsubmitted drafts you have on ${revision.id} are published.`
-			}));
 			updateButton();
 			publish = async () => {
 				if (publishButton.disabled || publishButton.hidden) return;
@@ -13838,7 +13834,7 @@ var PublishDialogMethods = class {
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({
 							revision: revision.id,
-							comments: plainComments,
+							comments,
 							overall_comment: tabState.overall,
 							action: tabState.action
 						})
