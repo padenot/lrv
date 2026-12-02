@@ -14,6 +14,10 @@ export class DiscussionMethods {
   declare showStackedDiscussionDraft: AppContext['showStackedDiscussionDraft'];
   declare discardStackedDiscussionDraft: AppContext['discardStackedDiscussionDraft'];
   declare currentWidget: AppContext['currentWidget'];
+  declare currentFileIsCommit: AppContext['currentFileIsCommit'];
+  declare files: AppContext['files'];
+  declare loadFile: AppContext['loadFile'];
+  declare revealLineInStacked: AppContext['revealLineInStacked'];
 
   deleteDiscussion(root: Discussion): Promise<void> {
     return this.discussionManager.delete(root.id, () => {
@@ -111,7 +115,19 @@ export class DiscussionMethods {
       className: 'btn-secondary discussion-convert-btn',
       text: 'Convert',
     });
-    convert.addEventListener('click', () => {
+    convert.addEventListener('click', async () => {
+      if (this.currentFileIsCommit && root.file !== '(commit)') {
+        const index = this.files.findIndex((file) => file.path === root.file);
+        if (index < 0) {
+          return;
+        }
+        const line = commentEndLine(root);
+        if (this.isStacked) {
+          await this.revealLineInStacked(index, root.side, line);
+        } else {
+          await this.loadFile(index, { side: root.side, line });
+        }
+      }
       if (root.file === '(commit)') {
         this.openCommitDiscussionDraft(root);
       } else if (this.isStacked) {

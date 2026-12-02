@@ -266,6 +266,22 @@ export class StackedViewMethods {
     anchor?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  async revealLineInStacked(index: number, side: Side, line: number) {
+    await this.scrollToFileInStacked(index);
+    const file = this.files[index];
+    if (!file || !this.isStacked || this.currentFileIsCommit || this.currentFileIndex !== index) {
+      return;
+    }
+    this.stackedCodeView?.scrollTo({
+      type: 'line',
+      id: this.stackedItemId(file.path),
+      lineNumber: line,
+      side: this.toAnnotationSide(side),
+      align: 'center',
+      behavior: 'instant',
+    });
+  }
+
   clearStackedView() {
     this.stackedItemVersion ??= 0;
     this.stackedScrollUnsubscribe?.();

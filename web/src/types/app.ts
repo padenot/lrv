@@ -155,6 +155,7 @@ export interface AppContext {
     getComments(): ReviewComment[];
     getCommentsForFile(file: string): ReviewComment[];
     getCommentsForFileIndexed(file: string): Array<{ comment: ReviewComment; index: number }>;
+    getCommentsForCommitIndexed(): Array<{ comment: ReviewComment; index: number }>;
     addComment(comment: ReviewComment): void;
     setComments(comments: ReviewComment[]): void;
     updateComment(index: number, body: string): void;
@@ -173,6 +174,7 @@ export interface AppContext {
     getDiscussionReplies(discussionId: string): ReviewNote[];
     removeDiscussionReplies(id: string): void;
     getNotesForFile(file: string): ReviewNote[];
+    getNotesForCommit(): ReviewNote[];
     findNote(file: string, line: number, side: Side): number;
     onChange(listener: () => void): void;
   };
@@ -239,7 +241,8 @@ export interface AppContext {
   expandCurrentFileAncestors(): void;
   setupKeyboardShortcuts(): void;
   setupUI(): void;
-  loadFile(index: number): Promise<void>;
+  loadFile(index: number, focus?: { side: Side; line: number }): Promise<void>;
+  revealLineInStacked(index: number, side: Side, line: number): Promise<void>;
   resetFileView(): void;
   clearStackedView(): void;
   commitMessageOpen: boolean;

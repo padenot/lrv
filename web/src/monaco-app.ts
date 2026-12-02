@@ -219,6 +219,9 @@ export class MonacoApp {
       }
     });
     this.discussionManager.onChange(() => {
+      if (this.currentFileIsCommit) {
+        this.loadCommitView();
+      }
       this.renderCommitMessagePanel();
       this.renderReviewNotes();
       this.renderFileList();

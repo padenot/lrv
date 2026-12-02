@@ -54,7 +54,7 @@ Shared behaviour (shortcuts, validation, errors) lives in `comment-form.ts`; whi
 - **Phabricator publishing**: `check_diff_matches` compares Git blob ids from the local `index` lines with blobs hashed from `differential.querydiffs` hunks, so base commit and diff algorithm don't matter. Inlines, comment and verdict go in one `differential.revision.edit`, which fails as a whole. Host notes' `id` is the comment PHID, so a reply publishes as a threaded `replyToCommentPHID` inline.
 - **Phabricator review status**: `my_review` (`waiting`/`done`/`none`), `via_group` and pending reviewer counts come from the reviewers attachment and a viewer `responsiblePHIDs` search; project names and membership are not fetched. The series strip marks reviews waiting on you with an eye icon and shows each revision's status on the meta line; the summary line's link jumps to the next waiting one.
 - **Note actions**: Accept/Ignore/Reply (Discuss while an agent is attached; only Reply on host notes of revisions you don't own). Accept and Ignore are persisted dispositions; Finish turns accepted notes into empty-body `in_reply_to` entries.
-- **Commit messages**: the commit bar title expands the commentable message; the sidebar's Overview row lists commit-level notes and comments; overall feedback goes in the Finish dialog.
+- **Commit messages**: the commit bar title expands the commentable message; the sidebar's Overview row summarizes the commit's comments and agent notes, with host notes in their own section; overall feedback goes in the Finish dialog.
 - **Collapsed sidebar**: hides everything except the collapse button, which reopens it.
 
 ## CLI Flags

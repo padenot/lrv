@@ -320,14 +320,13 @@ export class FileListMethods {
       attrs: { 'data-commit': '1' },
     });
 
-    const reviewNoteCount = this.reviewNoteManager.getNotesForFile('(commit)').length;
+    const reviewNoteCount = this.reviewNoteManager.getNotesForCommit().length;
     const label = 'Overview';
 
     const left = el('span', { className: 'file-left' }, [
       el('span', { className: 'file-name summary-file-name', text: label }),
     ]);
-    const commentCount =
-      this.commentManager.getCommentsForFile('(commit)').length + reviewNoteCount;
+    const commentCount = this.commentManager.getCommentsForCommitIndexed().length + reviewNoteCount;
     if (commentCount > 0) {
       left.appendChild(el('span', { className: 'file-comment-badge', text: String(commentCount) }));
     }

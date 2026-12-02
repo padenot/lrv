@@ -32,13 +32,15 @@ export class DiscussionManager {
     return this.discussions.filter((d) => !d.thread_id).length;
   }
 
-  getForFile(file: string): Discussion[] {
+  getForCommit(): Discussion[] {
     return this.discussions.filter(
       (d) =>
-        !d.thread_id &&
-        d.file === file &&
-        (this.currentCommitIdx === null || d.commit_idx === this.currentCommitIdx),
+        !d.thread_id && (this.currentCommitIdx === null || d.commit_idx === this.currentCommitIdx),
     );
+  }
+
+  getForFile(file: string): Discussion[] {
+    return this.getForCommit().filter((d) => d.file === file);
   }
 
   getFollowUps(rootId: string): Discussion[] {

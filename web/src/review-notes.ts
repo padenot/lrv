@@ -95,11 +95,14 @@ export class ReviewNoteManager {
   }
 
   getNotesForFile(file: string): ReviewNote[] {
+    return this.getNotesForCommit().filter((note) => note.file === file);
+  }
+
+  getNotesForCommit(): ReviewNote[] {
     return this.notes.filter(
-      (n) =>
-        !n.discussion_id &&
-        n.file === file &&
-        (this.currentCommitIdx === null || n.commit_idx === this.currentCommitIdx),
+      (note) =>
+        !note.discussion_id &&
+        (this.currentCommitIdx === null || note.commit_idx === this.currentCommitIdx),
     );
   }
 

@@ -597,13 +597,329 @@ test.describe('Series mode E2E', () => {
     await expect(page.locator('#commit-bar-title')).toHaveAttribute('aria-expanded', 'false');
 
     await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+    await expect(page.locator('.commit-view .overview-section h3')).toHaveText('Your comments');
     await expect(page.locator('.commit-view')).toContainText('Explain why beta exists');
     await expect(page.locator('.commit-view')).toContainText('Commit message line 1');
     await page.locator('.commit-view').getByRole('button', { name: 'Delete' }).click();
     await expect(page.locator('li[data-commit="1"] .file-comment-badge')).toHaveCount(0);
+    await expect(page.locator('.overview-section')).toHaveCount(0);
+    await expect(page.locator('.overview-empty')).toHaveText('No comments yet.');
     await page.locator('#commit-bar-title').click();
     await expect(panel.locator('.commit-message-thread')).toHaveCount(0);
   });
+
+  test('Overview summarizes all comments and notes for the current commit', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const app = (window as any).__APP;
+      // Insert file comments first so display sorting differs from the stored indexes.
+      app.commentManager.addComment({
+        file: 'beta.txt',
+        line: [1, 2],
+        side: 'old',
+        body: 'File feedback',
+      });
+      app.commentManager.addComment({
+        file: '(commit)',
+        line: 1,
+        side: 'new',
+        body: 'Message feedback',
+      });
+      app.commentManager.addComment({
+        file: 'beta.txt',
+        line: 3,
+        side: 'new',
+        body: 'Later feedback',
+      });
+      app.commentManager.addComment({
+        file: '(commit)',
+        line: 1,
+        side: 'new',
+        body: 'Other commit feedback',
+        commit_idx: 1,
+      });
+      app.reviewNoteManager.setNotes([
+        {
+          id: 'open',
+          file: 'beta.txt',
+          line: 2,
+          side: 'new',
+          body: 'Open agent note',
+          commit_idx: 0,
+        },
+        {
+          id: 'accepted',
+          origin: 'agent',
+          file: '(commit)',
+          line: 1,
+          side: 'new',
+          body: 'Accepted agent note',
+          commit_idx: 0,
+        },
+        {
+          id: 'ignored',
+          file: 'beta.txt',
+          line: 1,
+          side: 'old',
+          body: 'Ignored agent note',
+          commit_idx: 0,
+        },
+        {
+          id: 'host',
+          origin: 'host',
+          file: 'beta.txt',
+          line: 1,
+          side: 'new',
+          body: 'Host inline note',
+          commit_idx: 0,
+        },
+        {
+          id: 'overall',
+          origin: 'host',
+          file: '(commit)',
+          line: 1,
+          side: 'new',
+          body: 'Host overall note',
+          read_only: true,
+          commit_idx: 0,
+        },
+        {
+          id: 'other',
+          file: '(commit)',
+          line: 1,
+          side: 'new',
+          body: 'Other commit note',
+          commit_idx: 1,
+        },
+        {
+          id: 'discussion',
+          discussion_id: 'thread',
+          file: 'beta.txt',
+          line: 1,
+          side: 'new',
+          body: 'Discussion reply',
+          date: new Date().toISOString(),
+          commit_idx: 0,
+        },
+      ]);
+      app.discussionManager.setDiscussions([
+        {
+          id: 'thread',
+          file: 'beta.txt',
+          line: 2,
+          side: 'new',
+          body: 'Question about agent note',
+          created_at: Date.now(),
+          commit_idx: 0,
+          note: { id: 'open', body: 'Open agent note' },
+        },
+        {
+          id: 'host-thread',
+          file: 'beta.txt',
+          line: 1,
+          side: 'new',
+          body: 'Question about host note',
+          created_at: Date.now(),
+          commit_idx: 0,
+          note: { id: 'host', origin: 'host', body: 'Host inline note' },
+        },
+        {
+          id: 'line-thread',
+          file: 'beta.txt',
+          line: 3,
+          side: 'new',
+          body: 'Standalone line discussion',
+          created_at: Date.now(),
+          commit_idx: 0,
+        },
+        {
+          id: 'other-thread',
+          file: 'beta.txt',
+          line: 1,
+          side: 'new',
+          body: 'Other commit discussion',
+          created_at: Date.now(),
+          commit_idx: 1,
+        },
+      ]);
+    });
+    await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+    const overview = page.locator('.commit-view');
+    await expect(overview.locator('.overview-section h3')).toHaveText([
+      'Your comments',
+      'Agent notes',
+      'Phabricator / GitHub',
+    ]);
+    await expect(overview.locator('.overview-comment .overview-location')).toHaveText([
+      'Commit message line 1',
+      'beta.txt:1-2 (old)',
+      'beta.txt:3',
+    ]);
+    const agentSection = overview.locator('.overview-section').nth(1);
+    await agentSection
+      .locator('.review-note', { hasText: 'Accepted agent note' })
+      .getByRole('button', { name: 'Accept', exact: true })
+      .click();
+    await agentSection
+      .locator('.review-note', { hasText: 'Ignored agent note' })
+      .getByRole('button', { name: 'Ignore', exact: true })
+      .click();
+    await expect(agentSection.locator('.review-note-body')).toHaveText([
+      'Accepted agent note',
+      'Ignored agent note',
+      'Open agent note',
+    ]);
+    await expect(agentSection.locator('.review-note-accepted')).toContainText(
+      'Accepted agent note',
+    );
+    await expect(agentSection.locator('.review-note-ignored')).toContainText('Ignored agent note');
+    await expect(
+      overview.locator('.overview-section').nth(2).locator('.review-note-body'),
+    ).toHaveText(['Host overall note', 'Host inline note']);
+    await expect(overview).not.toContainText('Other commit');
+    await expect(
+      agentSection.locator('.overview-note', { hasText: 'Open agent note' }).locator('.discussion'),
+    ).toContainText('Discussion reply');
+    await expect(
+      overview
+        .locator('.overview-section')
+        .nth(2)
+        .locator('.overview-note', { hasText: 'Host inline note' })
+        .locator('.discussion'),
+    ).toContainText('Question about host note');
+    await expect(
+      overview.locator('.overview-section').first().locator('.discussion'),
+    ).toContainText('Standalone line discussion');
+    await expect(page.locator('li[data-commit="1"] .file-comment-badge')).toHaveText('8');
+    await overview
+      .locator('.overview-comment', { hasText: 'File feedback' })
+      .getByRole('button', { name: 'Delete' })
+      .click();
+    await expect(overview.locator('.overview-comment-body')).toHaveText([
+      'Message feedback',
+      'Later feedback',
+    ]);
+    await overview
+      .locator('.overview-comment', { hasText: 'Later feedback' })
+      .getByRole('button', { name: 'beta.txt:3', exact: true })
+      .click();
+    await expect(overview).toBeHidden();
+    await expect(fileTreeRow(page, 'beta.txt')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('.monaco-editor:visible').first()).toBeVisible();
+
+    // In stacked mode the location scrolls the stacked view instead of opening Monaco over it.
+    await page.locator('#toggle-stacked').click();
+    await expect(page.locator('.stacked-code-view')).toBeVisible();
+    await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+    await overview
+      .locator('.overview-note', { hasText: 'Host inline note' })
+      .getByRole('button', { name: 'beta.txt:1', exact: true })
+      .click();
+    await expect(overview).toBeHidden();
+    await expect(page.locator('#editor-container')).toBeHidden();
+    await expect(page.locator('.stacked-code-view')).toBeVisible();
+    await expect(
+      page.locator('.stacked-code-view .review-note', { hasText: 'Host inline note' }),
+    ).toBeVisible();
+  });
+
+  for (const stacked of [false, true]) {
+    test(`Overview discussions support replies, deletion and conversion (${stacked ? 'stacked' : 'Monaco'})`, async ({
+      page,
+    }) => {
+      await openApp(page);
+      if (stacked) {
+        await page.locator('#toggle-stacked').click();
+        await expect(page.locator('.stacked-code-view')).toBeVisible();
+      }
+      let requestCount = 0;
+      await page.route('**/api/discussions', async (route) => {
+        const request = route.request().postDataJSON();
+        await route.fulfill({
+          json: { ...request, id: `overview-thread-${++requestCount}`, created_at: Date.now() },
+        });
+      });
+      await page.route('**/api/discussions/*', (route) => route.fulfill({ status: 204 }));
+      await page.evaluate((host) => {
+        const app = (window as any).__APP;
+        app.agentAttached = true;
+        document.body.classList.add('agent-attached');
+        app.reviewNoteManager.setNotes([
+          {
+            id: 'overview-note',
+            file: 'beta.txt',
+            line: 1,
+            side: 'new',
+            body: 'Discuss this note',
+            commit_idx: 0,
+            origin: host ? 'host' : 'agent',
+          },
+        ]);
+      }, stacked);
+      await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+      const overview = page.locator('.commit-view');
+      const note = overview.locator('.overview-note');
+      const startDiscussion = async () => {
+        await note.getByRole('button', { name: 'Discuss', exact: true }).click();
+        await note.locator('textarea').fill('Question from Overview');
+        await note.locator('textarea').press('ControlOrMeta+Enter');
+        await expect(note.locator('.discussion')).toContainText('Question from Overview');
+      };
+      await startDiscussion();
+      const thread = note.locator('.discussion');
+      await thread.locator('.discussion-reply-btn').click();
+      await thread.locator('textarea').fill('Follow up from Overview');
+      await thread.locator('textarea').press('ControlOrMeta+Enter');
+      await expect(thread).toContainText('Follow up from Overview');
+      await page.evaluate(() => {
+        const app = (window as any).__APP;
+        const root = app.discussionManager.getForFile('beta.txt')[0];
+        app.reviewNoteManager.mergeNotes([
+          {
+            id: 'overview-answer',
+            file: root.file,
+            line: root.line,
+            side: root.side,
+            body: 'Live agent answer',
+            discussion_id: root.id,
+            commit_idx: 0,
+            date: new Date().toISOString(),
+            read_only: true,
+          },
+          {
+            id: 'overview-summary',
+            file: root.file,
+            line: root.line,
+            side: root.side,
+            body: 'Hidden summary',
+            discussion_id: root.id,
+            summary: true,
+            commit_idx: 0,
+          },
+        ]);
+      });
+      await expect(thread.locator('.discussion-entry-agent')).toContainText('Live agent answer');
+      await expect(overview).not.toContainText('Hidden summary');
+      expect(await page.evaluate(() => (window as any).__APP.commentManager.getComments())).toEqual(
+        [],
+      );
+      await thread.locator('.discussion-delete-btn').click();
+      await expect(thread).toHaveCount(0);
+      await expect(note).toContainText('Discuss this note');
+      await startDiscussion();
+      await thread.locator('.discussion-convert-btn').click();
+      await expect(overview).toBeHidden();
+      const form = page.locator(stacked ? '.stacked-comment-form' : '.inline-comment-form');
+      await expect(form.locator('.summarize-btn')).toBeVisible();
+      await form.locator('textarea').fill('Converted from Overview');
+      await form.locator('textarea').press('ControlOrMeta+Enter');
+      await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+      await expect(overview.locator('.discussion')).toHaveCount(0);
+      await expect(overview.locator('.overview-comment-body')).toHaveText(
+        'Converted from Overview',
+      );
+    });
+  }
 
   test('commit-message panel dismisses on toggle and outside clicks, keeping a draft', async ({
     page,
@@ -803,7 +1119,7 @@ test.describe('Series mode E2E', () => {
   test('empty Overview guidance matches commit-message availability', async ({ page }) => {
     await openApp(page);
     await page.getByRole('button', { name: 'Review overview', exact: true }).click();
-    await expect(page.locator('.commit-view')).toContainText('Click the commit title above');
+    await expect(page.locator('.overview-help')).toContainText('Click the commit title above');
     await page.evaluate(() => {
       const app = (window as any).__APP;
       app.diff.commit_message = '';
@@ -812,7 +1128,9 @@ test.describe('Series mode E2E', () => {
       app.loadCommitView();
     });
     await expect(page.locator('#commit-bar-title')).toHaveJSProperty('tagName', 'SPAN');
-    await expect(page.locator('.commit-view')).toContainText('No commit-message comments yet.');
+    await expect(page.locator('.overview-help')).toHaveText(
+      'No commit message available. Select a file to comment on code.',
+    );
     await page.locator('#commit-bar-title').click();
     await expect(page.locator('#commit-message-panel')).toHaveCount(0);
   });
@@ -1399,6 +1717,11 @@ test.describe('Commit-message notes in a one-commit series', () => {
     const commitRow = page.locator('.tree-row-summary', { hasText: 'Overview' });
     await expect(commitRow.locator('.file-comment-badge')).toHaveText('2');
     await commitRow.click();
+    await expect(page.locator('.commit-view .overview-section h3')).toHaveText('Agent notes');
+    await expect(page.locator('.commit-view .overview-location')).toHaveText([
+      'Commit message line 1',
+      'Commit message line 1',
+    ]);
     await expect(page.locator('.commit-view')).toContainText('commit-level note');
   });
 

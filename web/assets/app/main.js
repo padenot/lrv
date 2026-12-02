@@ -516,7 +516,10 @@ var ReviewNoteManager = class {
 		return this.notes.filter((n) => !n.discussion_id);
 	}
 	getNotesForFile(file) {
-		return this.notes.filter((n) => !n.discussion_id && n.file === file && (this.currentCommitIdx === null || n.commit_idx === this.currentCommitIdx));
+		return this.getNotesForCommit().filter((note) => note.file === file);
+	}
+	getNotesForCommit() {
+		return this.notes.filter((note) => !note.discussion_id && (this.currentCommitIdx === null || note.commit_idx === this.currentCommitIdx));
 	}
 	getDiscussionReplies(discussionId) {
 		return this.notes.filter((n) => n.discussion_id === discussionId && !n.summary);
@@ -637,10 +640,13 @@ var CommentManager = class {
 		return this.comments.filter((c) => c.file === file && (this.currentCommitIdx === null || c.commit_idx === this.currentCommitIdx));
 	}
 	getCommentsForFileIndexed(file) {
+		return this.getCommentsForCommitIndexed().filter(({ comment }) => comment.file === file);
+	}
+	getCommentsForCommitIndexed() {
 		return this.comments.map((comment, index) => ({
 			comment,
 			index
-		})).filter(({ comment: c }) => c.file === file && (this.currentCommitIdx === null || c.commit_idx === this.currentCommitIdx));
+		})).filter(({ comment }) => this.currentCommitIdx === null || comment.commit_idx === this.currentCommitIdx);
 	}
 	onChange(listener) {
 		this.listeners.push(listener);
@@ -690,8 +696,11 @@ var DiscussionManager = class {
 	getOpenThreadCount() {
 		return this.discussions.filter((d) => !d.thread_id).length;
 	}
+	getForCommit() {
+		return this.discussions.filter((d) => !d.thread_id && (this.currentCommitIdx === null || d.commit_idx === this.currentCommitIdx));
+	}
 	getForFile(file) {
-		return this.discussions.filter((d) => !d.thread_id && d.file === file && (this.currentCommitIdx === null || d.commit_idx === this.currentCommitIdx));
+		return this.getForCommit().filter((d) => d.file === file);
 	}
 	getFollowUps(rootId) {
 		return this.discussions.filter((d) => d.thread_id === rootId && !d.summarize);
@@ -1303,7 +1312,17 @@ var DiscussionMethods = class {
 			className: "btn-secondary discussion-convert-btn",
 			text: "Convert"
 		});
-		convert.addEventListener("click", () => {
+		convert.addEventListener("click", async () => {
+			if (this.currentFileIsCommit && root.file !== "(commit)") {
+				const index = this.files.findIndex((file) => file.path === root.file);
+				if (index < 0) return;
+				const line = commentEndLine(root);
+				if (this.isStacked) await this.revealLineInStacked(index, root.side, line);
+				else await this.loadFile(index, {
+					side: root.side,
+					line
+				});
+			}
 			if (root.file === "(commit)") this.openCommitDiscussionDraft(root);
 			else if (this.isStacked) this.showStackedDiscussionDraft(root);
 			else this.showCommentDialog(root.file, root.line, commentEndLine(root), root.side, root);
@@ -11222,12 +11241,12 @@ var FileListMethods = class {
 			className: `tree-row tree-row-summary ${this.currentFileIsCommit ? "active" : ""}`,
 			attrs: { "data-commit": "1" }
 		});
-		const reviewNoteCount = this.reviewNoteManager.getNotesForFile("(commit)").length;
+		const reviewNoteCount = this.reviewNoteManager.getNotesForCommit().length;
 		const left = el("span", { className: "file-left" }, [el("span", {
 			className: "file-name summary-file-name",
 			text: "Overview"
 		})]);
-		const commentCount = this.commentManager.getCommentsForFile("(commit)").length + reviewNoteCount;
+		const commentCount = this.commentManager.getCommentsForCommitIndexed().length + reviewNoteCount;
 		if (commentCount > 0) left.appendChild(el("span", {
 			className: "file-comment-badge",
 			text: String(commentCount)
@@ -11566,7 +11585,8 @@ var FileLoadingMethods = class {
 		if (rawStatus === "added" || rawStatus === "add" || rawStatus === "a" || rawStatus === "new") return true;
 		return file.hunks.length > 0 && file.hunks.every((h) => (h.old_start ?? 0) === 0);
 	}
-	async loadFile(index) {
+	/** `focus` reveals that line instead of the first hunk. */
+	async loadFile(index, focus) {
 		if (!this.files[index]) return;
 		this.resetFileView();
 		const mySerial = _loadSerial;
@@ -11727,7 +11747,8 @@ var FileLoadingMethods = class {
 		this.setupEditorClickHandlers(file.path, modifiedEditor, originalEditor);
 		this.updateDecorations();
 		this.renderReviewNotes();
-		if (!viewState) this.applyInitialHunkFocus(file.path);
+		if (focus) this.applyLineFocus(focus.side, focus.line);
+		else if (!viewState) this.applyInitialHunkFocus(file.path);
 	}
 	setupEditorClickHandlers(filePath, modifiedEditor, originalEditor) {
 		this.editorClickDisposables?.forEach((disposable) => disposable.dispose());
@@ -11786,6 +11807,13 @@ var FileLoadingMethods = class {
 	editorRangeSelection(selection) {
 		if (!selection || selection.isEmpty() || selection.startLineNumber === selection.endLineNumber) return null;
 		return selection;
+	}
+	applyLineFocus(side, line) {
+		const serial = _loadSerial;
+		const generation = this.commitLoadGeneration;
+		setTimeout(() => {
+			if (serial === _loadSerial && generation === this.commitLoadGeneration) this.setFocusedLine(side, line, true);
+		}, 100);
 	}
 	applyInitialHunkFocus(filePath) {
 		const serial = _loadSerial;
@@ -12514,6 +12542,7 @@ var CommitMethods = class {
 		this.renderCommitMessagePanel();
 	}
 	openCommitDiscussionDraft(discussion) {
+		this.commitMessageOpen = true;
 		this.commitMessageDrafts.set(this.commentManager.currentCommitIdx, {
 			line: discussion.line,
 			body: "",
@@ -12655,8 +12684,6 @@ var CommitMethods = class {
 			const host = document.querySelector(".content");
 			if (!host) return;
 			const viewEl = el("div", { className: "commit-view" });
-			viewEl.style.padding = "16px";
-			viewEl.style.overflow = "auto";
 			host.appendChild(viewEl);
 			this._commitViewEl = viewEl;
 		}
@@ -12668,77 +12695,81 @@ var CommitMethods = class {
 			className: "commit-view-hash",
 			text: rev
 		}));
-		const reviewNotes = this.reviewNoteManager.getNotesForFile("(commit)");
-		const comments = this.commentManager.getCommentsForFile("(commit)");
-		if (reviewNotes.length > 0) {
-			const reviewNotesHeader = el("h3", { text: "Review Notes" });
-			reviewNotesHeader.style.marginTop = "24px";
-			reviewNotesHeader.style.fontSize = "14px";
-			viewEl.appendChild(reviewNotesHeader);
-			const noteList = el("div");
-			reviewNotes.forEach((note) => {
-				const row = this.buildReviewNoteNode(note);
-				row.style.height = "auto";
-				row.style.margin = "0 0 8px 0";
-				noteList.appendChild(row);
-			});
-			viewEl.appendChild(noteList);
+		const fileOrder = new Map(this.files.map((file, index) => [file.path, index]));
+		const order = (entry) => entry.file === "(commit)" ? -1 : fileOrder.get(entry.file) ?? this.files.length;
+		const compare = (a, b) => order(a) - order(b) || commentStartLine(a) - commentStartLine(b);
+		const comments = this.commentManager.getCommentsForCommitIndexed().sort((a, b) => compare(a.comment, b.comment));
+		const notes = this.reviewNoteManager.getNotesForCommit().sort(compare);
+		const discussions = this.discussionManager.getForCommit().sort(compare);
+		const threadsByNote = /* @__PURE__ */ new Map();
+		const standalone = [];
+		for (const discussion of discussions) {
+			const target = discussion.note;
+			const note = target && notes.find((note) => note.file === discussion.file && note.side === discussion.side && (target.id ? note.id === target.id : note.body === target.body && (note.origin ?? "agent") === (target.origin ?? "agent")));
+			if (note) {
+				const threads = threadsByNote.get(note) ?? [];
+				threads.push(discussion);
+				threadsByNote.set(note, threads);
+			} else standalone.push(discussion);
 		}
-		const commentsHeader = el("h3", { text: "Comments" });
-		commentsHeader.style.marginTop = reviewNotes.length > 0 ? "16px" : "24px";
-		commentsHeader.style.fontSize = "14px";
-		viewEl.appendChild(commentsHeader);
-		const list = el("div");
-		if (comments.length === 0) {
-			const empty = el("div");
-			empty.style.color = "var(--text-secondary)";
-			empty.style.fontSize = "12px";
-			empty.style.padding = "8px 0";
-			empty.textContent = this.diff?.commit_message ? "No commit-level comments yet. Click the commit title above to comment on the message." : "No commit-message comments yet.";
-			list.appendChild(empty);
-		} else comments.forEach((c) => {
-			const row = el("div");
-			row.style.display = "flex";
-			row.style.flexDirection = "column";
-			row.style.gap = "8px";
-			row.style.padding = "12px";
-			row.style.marginBottom = "8px";
-			row.style.border = "1px solid var(--border-color)";
-			row.style.borderRadius = "4px";
-			row.style.background = "var(--bg-elevated)";
-			const lineLabel = el("div");
-			lineLabel.style.fontSize = "11px";
-			lineLabel.style.color = "var(--text-secondary)";
-			lineLabel.textContent = !this.diff?.commit_message && commentStartLine(c) === 1 ? "Summary" : `Commit message line ${commentLineLabel(c)}`;
-			const bodyRow = el("div");
-			bodyRow.style.display = "flex";
-			bodyRow.style.justifyContent = "space-between";
-			bodyRow.style.alignItems = "flex-start";
-			bodyRow.style.gap = "12px";
-			const body = el("div");
-			body.style.whiteSpace = "pre-wrap";
-			body.style.fontFamily = "var(--font-sans)";
-			body.style.fontSize = "13px";
-			body.style.flex = "1";
-			body.textContent = commentDisplayText(c);
-			const del = el("button", {
-				className: "btn-danger",
-				text: "Delete"
-			});
-			del.style.fontSize = "11px";
-			del.style.padding = "4px 8px";
-			del.onclick = () => {
-				const absIndex = this.commentManager.findComment("(commit)", commentStartLine(c), c.side);
-				if (absIndex >= 0) this.commentManager.removeComment(absIndex);
-			};
-			bodyRow.appendChild(body);
-			bodyRow.appendChild(del);
-			row.appendChild(lineLabel);
-			row.appendChild(bodyRow);
-			list.appendChild(row);
-		});
-		viewEl.appendChild(list);
+		const agentNotes = notes.filter((note) => (note.origin ?? "agent") === "agent");
+		const hostNotes = notes.filter((note) => note.origin === "host");
+		const appendSection = (title, rows) => {
+			if (rows.length === 0) return;
+			viewEl.appendChild(el("section", { className: "overview-section" }, [el("h3", { text: title }), ...rows]));
+		};
+		const buildNoteRow = (note) => el("div", { className: "overview-note" }, [
+			this.buildOverviewLocation(note),
+			this.buildReviewNoteNode(note),
+			...(threadsByNote.get(note) ?? []).map((thread) => this.buildDiscussionNode(thread))
+		]);
+		appendSection("Your comments", [...comments.map(({ comment, index }) => this.buildOverviewCommentRow(comment, index)), ...standalone.map((thread) => el("div", { className: "overview-discussion" }, [this.buildOverviewLocation(thread), this.buildDiscussionNode(thread)]))]);
+		appendSection("Agent notes", agentNotes.map(buildNoteRow));
+		appendSection("Phabricator / GitHub", hostNotes.map(buildNoteRow));
+		if (comments.length === 0 && notes.length === 0 && discussions.length === 0) {
+			viewEl.appendChild(el("div", {
+				className: "overview-empty",
+				text: "No comments yet."
+			}));
+			viewEl.appendChild(el("div", {
+				className: "overview-help",
+				text: this.diff?.commit_message ? "Click the commit title above to comment on its message, or select a file to comment on code." : "No commit message available. Select a file to comment on code."
+			}));
+		}
 		this.renderFileList();
+	}
+	buildOverviewLocation(entry) {
+		if (entry.file === "(commit)") return el("div", {
+			className: "overview-location",
+			text: !this.diff?.commit_message && commentStartLine(entry) === 1 ? "Summary" : `Commit message line ${commentLineLabel(entry)}`
+		});
+		const location = el("button", {
+			className: "overview-location",
+			text: `${entry.file}:${commentLineLabel(entry)}${entry.side === "old" ? " (old)" : ""}`,
+			attrs: { type: "button" }
+		});
+		location.onclick = () => {
+			const index = this.files.findIndex((file) => file.path === entry.file);
+			if (index < 0) return;
+			const line = commentEndLine(entry);
+			if (this.isStacked) this.revealLineInStacked(index, entry.side, line);
+			else this.loadFile(index, {
+				side: entry.side,
+				line
+			});
+		};
+		return location;
+	}
+	buildOverviewCommentRow(comment, index) {
+		const del = el("button", {
+			className: "btn-danger",
+			text: "Delete"
+		});
+		del.onclick = () => this.commentManager.removeComment(index);
+		return el("div", { className: "overview-comment" }, [this.buildOverviewLocation(comment), el("div", { className: "overview-comment-content" }, [el("div", {
+			className: "overview-comment-body",
+			text: commentDisplayText(comment)
+		}), del])]);
 	}
 };
 //#endregion
@@ -14410,6 +14441,19 @@ var StackedViewMethods = class {
 			block: "start"
 		});
 	}
+	async revealLineInStacked(index, side, line) {
+		await this.scrollToFileInStacked(index);
+		const file = this.files[index];
+		if (!file || !this.isStacked || this.currentFileIsCommit || this.currentFileIndex !== index) return;
+		this.stackedCodeView?.scrollTo({
+			type: "line",
+			id: this.stackedItemId(file.path),
+			lineNumber: line,
+			side: this.toAnnotationSide(side),
+			align: "center",
+			behavior: "instant"
+		});
+	}
 	clearStackedView() {
 		this.stackedItemVersion ??= 0;
 		this.stackedScrollUnsubscribe?.();
@@ -15104,6 +15148,7 @@ var MonacoApp = class {
 			if (this.currentFileIsCommit) this.loadCommitView();
 		});
 		this.discussionManager.onChange(() => {
+			if (this.currentFileIsCommit) this.loadCommitView();
 			this.renderCommitMessagePanel();
 			this.renderReviewNotes();
 			this.renderFileList();

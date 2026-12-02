@@ -3,7 +3,7 @@ import { detectLanguageFromPathAndContent } from './language';
 import { MONACO_HIDE_UNCHANGED } from './diff-utils';
 import { monoFontStack, prefersReducedMotion } from './font';
 import { markAppReady } from './ui-signals';
-import type { AppContext, DiffFile } from './types/app';
+import type { AppContext, DiffFile, Side } from './types/app';
 import type { editor } from 'monaco-editor';
 
 // Invalidate both fetch completions and deferred editor callbacks on navigation.
@@ -186,7 +186,8 @@ export class FileLoadingMethods {
     return file.hunks.length > 0 && file.hunks.every((h) => (h.old_start ?? 0) === 0);
   }
 
-  async loadFile(index: number) {
+  /** `focus` reveals that line instead of the first hunk. */
+  async loadFile(index: number, focus?: { side: Side; line: number }) {
     if (!this.files[index]) {
       return;
     }
@@ -406,7 +407,9 @@ export class FileLoadingMethods {
     this.setupEditorClickHandlers(file.path, modifiedEditor, originalEditor);
     this.updateDecorations();
     this.renderReviewNotes();
-    if (!viewState) {
+    if (focus) {
+      this.applyLineFocus(focus.side, focus.line);
+    } else if (!viewState) {
       this.applyInitialHunkFocus(file.path);
     }
   }
@@ -563,6 +566,17 @@ export class FileLoadingMethods {
       return null;
     }
     return selection;
+  }
+
+  // Waits like applyInitialHunkFocus, so the editor has laid out the file.
+  private applyLineFocus(side: Side, line: number) {
+    const serial = _loadSerial;
+    const generation = this.commitLoadGeneration;
+    setTimeout(() => {
+      if (serial === _loadSerial && generation === this.commitLoadGeneration) {
+        this.setFocusedLine(side, line, true);
+      }
+    }, 100);
   }
 
   applyInitialHunkFocus(filePath: string) {

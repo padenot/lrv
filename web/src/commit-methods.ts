@@ -15,6 +15,10 @@ export class CommitMethods {
   declare currentFileIsCommit: boolean;
   declare _commitViewEl: HTMLElement | null;
   declare diff: AppContext['diff'];
+  declare files: AppContext['files'];
+  declare loadFile: AppContext['loadFile'];
+  declare isStacked: AppContext['isStacked'];
+  declare revealLineInStacked: AppContext['revealLineInStacked'];
   declare resetFileView: AppContext['resetFileView'];
   declare renderFileList: () => void;
   declare renderCommitMessagePanel: AppContext['renderCommitMessagePanel'];
@@ -26,6 +30,7 @@ export class CommitMethods {
   declare deleteDiscussion: AppContext['deleteDiscussion'];
   declare summarizeDiscussion: AppContext['summarizeDiscussion'];
   declare agentAttached: boolean;
+  declare commitMessageOpen: boolean;
 
   showCommitSummaryDialog() {
     const modKey = MOD_KEY_LABEL;
@@ -175,6 +180,7 @@ export class CommitMethods {
   }
 
   openCommitDiscussionDraft(discussion: Discussion) {
+    this.commitMessageOpen = true;
     this.commitMessageDrafts.set(this.commentManager.currentCommitIdx, {
       line: discussion.line,
       body: '',
@@ -338,8 +344,6 @@ export class CommitMethods {
         return;
       }
       const viewEl = el('div', { className: 'commit-view' });
-      viewEl.style.padding = '16px';
-      viewEl.style.overflow = 'auto';
       host.appendChild(viewEl);
       this._commitViewEl = viewEl;
     }
@@ -352,91 +356,121 @@ export class CommitMethods {
       viewEl.appendChild(el('div', { className: 'commit-view-hash', text: rev }));
     }
 
-    const reviewNotes = this.reviewNoteManager.getNotesForFile('(commit)');
-    const comments = this.commentManager.getCommentsForFile('(commit)');
-
-    if (reviewNotes.length > 0) {
-      const reviewNotesHeader = el('h3', { text: 'Review Notes' });
-      reviewNotesHeader.style.marginTop = '24px';
-      reviewNotesHeader.style.fontSize = '14px';
-      viewEl.appendChild(reviewNotesHeader);
-
-      const noteList = el('div');
-      reviewNotes.forEach((note) => {
-        const row = this.buildReviewNoteNode(note);
-        row.style.height = 'auto';
-        row.style.margin = '0 0 8px 0';
-        noteList.appendChild(row);
-      });
-      viewEl.appendChild(noteList);
+    const fileOrder = new Map(this.files.map((file, index) => [file.path, index]));
+    const order = (entry: ReviewComment) =>
+      entry.file === '(commit)' ? -1 : (fileOrder.get(entry.file) ?? this.files.length);
+    const compare = (a: ReviewComment, b: ReviewComment) =>
+      order(a) - order(b) || commentStartLine(a) - commentStartLine(b);
+    const comments = this.commentManager
+      .getCommentsForCommitIndexed()
+      .sort((a, b) => compare(a.comment, b.comment));
+    const notes = this.reviewNoteManager.getNotesForCommit().sort(compare);
+    const discussions = this.discussionManager.getForCommit().sort(compare);
+    const threadsByNote = new Map<ReviewNote, Discussion[]>();
+    const standalone: Discussion[] = [];
+    for (const discussion of discussions) {
+      const target = discussion.note;
+      const note =
+        target &&
+        notes.find(
+          (note) =>
+            note.file === discussion.file &&
+            note.side === discussion.side &&
+            (target.id
+              ? note.id === target.id
+              : note.body === target.body &&
+                (note.origin ?? 'agent') === (target.origin ?? 'agent')),
+        );
+      if (note) {
+        const threads = threadsByNote.get(note) ?? [];
+        threads.push(discussion);
+        threadsByNote.set(note, threads);
+      } else {
+        standalone.push(discussion);
+      }
     }
+    const agentNotes = notes.filter((note) => (note.origin ?? 'agent') === 'agent');
+    const hostNotes = notes.filter((note) => note.origin === 'host');
 
-    const commentsHeader = el('h3', { text: 'Comments' });
-    commentsHeader.style.marginTop = reviewNotes.length > 0 ? '16px' : '24px';
-    commentsHeader.style.fontSize = '14px';
-    viewEl.appendChild(commentsHeader);
-
-    const list = el('div');
-    if (comments.length === 0) {
-      const empty = el('div');
-      empty.style.color = 'var(--text-secondary)';
-      empty.style.fontSize = '12px';
-      empty.style.padding = '8px 0';
-      empty.textContent = this.diff?.commit_message
-        ? 'No commit-level comments yet. Click the commit title above to comment on the message.'
-        : 'No commit-message comments yet.';
-      list.appendChild(empty);
-    } else {
-      comments.forEach((c) => {
-        const row = el('div');
-        row.style.display = 'flex';
-        row.style.flexDirection = 'column';
-        row.style.gap = '8px';
-        row.style.padding = '12px';
-        row.style.marginBottom = '8px';
-        row.style.border = '1px solid var(--border-color)';
-        row.style.borderRadius = '4px';
-        row.style.background = 'var(--bg-elevated)';
-
-        const lineLabel = el('div');
-        lineLabel.style.fontSize = '11px';
-        lineLabel.style.color = 'var(--text-secondary)';
-        lineLabel.textContent =
-          !this.diff?.commit_message && commentStartLine(c) === 1
-            ? 'Summary'
-            : `Commit message line ${commentLineLabel(c)}`;
-
-        const bodyRow = el('div');
-        bodyRow.style.display = 'flex';
-        bodyRow.style.justifyContent = 'space-between';
-        bodyRow.style.alignItems = 'flex-start';
-        bodyRow.style.gap = '12px';
-
-        const body = el('div');
-        body.style.whiteSpace = 'pre-wrap';
-        body.style.fontFamily = 'var(--font-sans)';
-        body.style.fontSize = '13px';
-        body.style.flex = '1';
-        body.textContent = commentDisplayText(c);
-
-        const del = el('button', { className: 'btn-danger', text: 'Delete' });
-        del.style.fontSize = '11px';
-        del.style.padding = '4px 8px';
-        del.onclick = () => {
-          const absIndex = this.commentManager.findComment('(commit)', commentStartLine(c), c.side);
-          if (absIndex >= 0) {
-            this.commentManager.removeComment(absIndex);
-          }
-        };
-
-        bodyRow.appendChild(body);
-        bodyRow.appendChild(del);
-        row.appendChild(lineLabel);
-        row.appendChild(bodyRow);
-        list.appendChild(row);
-      });
+    const appendSection = (title: string, rows: HTMLElement[]) => {
+      if (rows.length === 0) {
+        return;
+      }
+      viewEl.appendChild(
+        el('section', { className: 'overview-section' }, [el('h3', { text: title }), ...rows]),
+      );
+    };
+    const buildNoteRow = (note: ReviewNote) =>
+      el('div', { className: 'overview-note' }, [
+        this.buildOverviewLocation(note),
+        this.buildReviewNoteNode(note),
+        ...(threadsByNote.get(note) ?? []).map((thread) => this.buildDiscussionNode(thread)),
+      ]);
+    appendSection('Your comments', [
+      ...comments.map(({ comment, index }) => this.buildOverviewCommentRow(comment, index)),
+      ...standalone.map((thread) =>
+        el('div', { className: 'overview-discussion' }, [
+          this.buildOverviewLocation(thread),
+          this.buildDiscussionNode(thread),
+        ]),
+      ),
+    ]);
+    appendSection('Agent notes', agentNotes.map(buildNoteRow));
+    appendSection('Phabricator / GitHub', hostNotes.map(buildNoteRow));
+    if (comments.length === 0 && notes.length === 0 && discussions.length === 0) {
+      viewEl.appendChild(el('div', { className: 'overview-empty', text: 'No comments yet.' }));
+      viewEl.appendChild(
+        el('div', {
+          className: 'overview-help',
+          text: this.diff?.commit_message
+            ? 'Click the commit title above to comment on its message, or select a file to comment on code.'
+            : 'No commit message available. Select a file to comment on code.',
+        }),
+      );
     }
-    viewEl.appendChild(list);
     this.renderFileList();
+  }
+
+  private buildOverviewLocation(entry: ReviewComment) {
+    if (entry.file === '(commit)') {
+      return el('div', {
+        className: 'overview-location',
+        text:
+          !this.diff?.commit_message && commentStartLine(entry) === 1
+            ? 'Summary'
+            : `Commit message line ${commentLineLabel(entry)}`,
+      });
+    }
+    const location = el('button', {
+      className: 'overview-location',
+      text: `${entry.file}:${commentLineLabel(entry)}${entry.side === 'old' ? ' (old)' : ''}`,
+      attrs: { type: 'button' },
+    });
+    // Open the file in the current view, scrolled to the line the entry sits under.
+    location.onclick = () => {
+      const index = this.files.findIndex((file) => file.path === entry.file);
+      if (index < 0) {
+        return;
+      }
+      const line = commentEndLine(entry);
+      if (this.isStacked) {
+        void this.revealLineInStacked(index, entry.side, line);
+      } else {
+        void this.loadFile(index, { side: entry.side, line });
+      }
+    };
+    return location;
+  }
+
+  private buildOverviewCommentRow(comment: ReviewComment, index: number) {
+    const del = el('button', { className: 'btn-danger', text: 'Delete' });
+    del.onclick = () => this.commentManager.removeComment(index);
+    return el('div', { className: 'overview-comment' }, [
+      this.buildOverviewLocation(comment),
+      el('div', { className: 'overview-comment-content' }, [
+        el('div', { className: 'overview-comment-body', text: commentDisplayText(comment) }),
+        del,
+      ]),
+    ]);
   }
 }
