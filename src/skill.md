@@ -169,6 +169,9 @@ The output defaults to JSON (`--format json`), with a `status` field:
     the requested `commit_idx` on every note, and exact `file`, `line`, `side`,
     `body` and `author`. Post with `lrv --add-notes <file>`; post `[]` when there
     are no findings. Listen again afterwards.
+    An optional `review_context` array holds the repository's review guidance
+    for this commit (`path`, the `rules` that matched it, and `content`), read
+    from the newest landed commit below the series. Apply it to the review.
   - `type: "discussion"` has `discussion` containing `id`, `created_at`,
     `file`, `line`, `side`, `body`, and optional `thread_id`, `summarize` and
     `commit_idx`, and an optional `note` on root discussions. `discussion.note` is

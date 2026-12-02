@@ -1,3 +1,4 @@
+use crate::review_context::ContextFile;
 use crate::types::{CommentLine, ReplyTarget, Side};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -63,6 +64,9 @@ pub enum AgentEvent {
         commit_idx: usize,
         commit_hash: Option<String>,
         subject: Option<String>,
+        /// Guidance the repository's `review-context.toml` gives for the commit.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        review_context: Vec<ContextFile>,
     },
 }
 
@@ -160,11 +164,13 @@ impl AgentChannel {
         commit_idx: usize,
         commit_hash: Option<String>,
         subject: Option<String>,
+        review_context: Vec<ContextFile>,
     ) -> u64 {
         self.push(AgentEvent::ReviewRequest {
             commit_idx,
             commit_hash,
             subject,
+            review_context,
         })
     }
 

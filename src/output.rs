@@ -285,6 +285,7 @@ pub fn format_listen(poll: &Poll, format: &OutputFormat) -> String {
                             commit_idx,
                             commit_hash,
                             subject,
+                            review_context,
                         } => {
                             let hash = commit_hash
                                 .as_ref()
@@ -295,8 +296,19 @@ pub fn format_listen(poll: &Poll, format: &OutputFormat) -> String {
                                 .map(|subject| format!(" {subject}"))
                                 .unwrap_or_default();
                             output.push_str(&format!(
-                                "Review request for commit {commit_idx}{hash}{subject}\n\n"
+                                "Review request for commit {commit_idx}{hash}{subject}\n"
                             ));
+                            for file in review_context {
+                                output.push_str(&format!(
+                                    "Review context {} (rules: {}):\n",
+                                    file.path,
+                                    file.rules.join(", ")
+                                ));
+                                for line in file.content.lines() {
+                                    output.push_str(&format!("    {line}\n"));
+                                }
+                            }
+                            output.push('\n');
                         }
                         AgentEvent::DiscussionDeleted { id } => {
                             output.push_str(&format!("Discussion {id} was deleted by the reviewer; stop work on it and don't reply.\n\n"));

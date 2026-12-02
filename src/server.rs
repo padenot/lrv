@@ -1581,6 +1581,15 @@ async fn request_review(State(state): State<AppState>, Json(req): Json<ReviewReq
     if !state.agent.attached() && !state.launcher.running() {
         return StatusCode::CONFLICT.into_response();
     }
+    let root = state.context.working_directory.clone();
+    let diffs = state.diffs.clone();
+    let idx = req.commit_idx;
+    let context = tokio::task::spawn_blocking(move || {
+        let base = crate::review_context::base_revision(&root, &diffs);
+        crate::review_context::collect(&root, &base, &diffs[idx])
+    })
+    .await
+    .unwrap_or_default();
     let seq = state.agent.request_review(
         req.commit_idx,
         diff.commit_hash.clone(),
@@ -1588,6 +1597,7 @@ async fn request_review(State(state): State<AppState>, Json(req): Json<ReviewReq
             .as_deref()
             .and_then(|message| message.lines().next())
             .map(str::to_owned),
+        context,
     );
     (
         StatusCode::ACCEPTED,

@@ -1,0 +1,1790 @@
+{
+ "bugbug": "2fd32a555e574a6a5f75f564886a20820b003374",
+ "cases": [
+  {
+   "name": "bugbug_test_rules",
+   "rules": "version = 1\n\n[[rules]]\nname = \"Audio/Video C++\"\nwhen = { any_file = { include = [\"dom/media/**\"], ext = [\".cpp\", \".h\"] } }\nload = [{ type = \"file\", path = \".claude/skills/dom-media.md\" }]\n\n[[rules]]\nname = \"WebIDL\"\nwhen = { any_file = { ext = [\".webidl\"] } }\nload = [{ type = \"file\", path = \".claude/skills/webidl.md\", repo = \"mozilla-firefox/firefox\" }]\n\n[[rules]]\nname = \"Any JS\"\nwhen = { any_file = { ext = [\".js\"] } }\nload = [{ type = \"file\", path = \".claude/skills/js-style.md\" }]\n\n[[rules]]\nname = \"Bugzilla component only\"\nwhen = { bugzilla = { component = [\"Core::DOM: Web Audio\"] } }\nload = [{ type = \"file\", path = \".claude/skills/dom-audio.md\" }]\n",
+   "diffs": [
+    {
+     "name": "media_cpp",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media.md",
+       [
+        "Audio/Video C++"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "webidl",
+     "diff": "diff --git a/dom/webidl/Foo.webidl b/dom/webidl/Foo.webidl\n--- a/dom/webidl/Foo.webidl\n+++ b/dom/webidl/Foo.webidl\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "frontend_test",
+     "diff": "diff --git a/browser/components/foo/test/browser_foo.js b/browser/components/foo/test/browser_foo.js\n--- a/browser/components/foo/test/browser_foo.js\n+++ b/browser/components/foo/test/browser_foo.js\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/skills/js-style.md",
+       [
+        "Any JS"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "media_test",
+     "diff": "diff --git a/dom/media/test/test_foo.html b/dom/media/test/test_foo.html\n--- a/dom/media/test/test_foo.html\n+++ b/dom/media/test/test_foo.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "other_rs",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    }
+   ]
+  },
+  {
+   "name": "priority_and_dedup",
+   "rules": "version = 1\n\n[[rules]]\nname = \"low\"\nwhen = { any_file = { include = [\"dom/**\"] } }\nload = [{ type = \"file\", path = \"a.md\" }, { type = \"file\", path = \"shared.md\" }]\n\n[[rules]]\nname = \"high\"\npriority = 10\nwhen = { any_file = { ext = [\".cpp\"] } }\nload = [{ type = \"file\", path = \"shared.md\" }, { type = \"file\", path = \"b.md\" }]\n\n[[rules]]\nname = \"tie\"\nwhen = { any_file = { include = [\"dom/media/**\"] } }\nload = [{ type = \"file\", path = \"c.md\" }, { type = \"file\", path = \"a.md\" }]\n\n[[rules]]\nname = \"negative\"\npriority = -5\nwhen = { any_file = { include = [\"**\"] } }\nload = [{ type = \"file\", path = \"d.md\" }]\n",
+   "diffs": [
+    {
+     "name": "media_cpp",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "shared.md",
+       [
+        "high",
+        "low"
+       ]
+      ],
+      [
+       "b.md",
+       [
+        "high"
+       ]
+      ],
+      [
+       "a.md",
+       [
+        "low",
+        "tie"
+       ]
+      ],
+      [
+       "c.md",
+       [
+        "tie"
+       ]
+      ],
+      [
+       "d.md",
+       [
+        "negative"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "dom_cpp",
+     "diff": "diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "shared.md",
+       [
+        "high",
+        "low"
+       ]
+      ],
+      [
+       "b.md",
+       [
+        "high"
+       ]
+      ],
+      [
+       "a.md",
+       [
+        "low"
+       ]
+      ],
+      [
+       "d.md",
+       [
+        "negative"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "webidl",
+     "diff": "diff --git a/dom/webidl/Foo.webidl b/dom/webidl/Foo.webidl\n--- a/dom/webidl/Foo.webidl\n+++ b/dom/webidl/Foo.webidl\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "a.md",
+       [
+        "low"
+       ]
+      ],
+      [
+       "shared.md",
+       [
+        "low"
+       ]
+      ],
+      [
+       "d.md",
+       [
+        "negative"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "other_rs",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "d.md",
+       [
+        "negative"
+       ]
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "boolean_composition",
+   "rules": "version = 1\n\n[[rules]]\nname = \"not test-only\"\nwhen = { all = [ { any_file = { include = [\"dom/security/**\"] } }, { not = { all_files = { include = [\"dom/security/test/**\"] } } } ] }\nload = [{ type = \"file\", path = \"security.md\" }]\n\n[[rules]]\nname = \"any of\"\nwhen = { any = [ { any_file = { ext = [\".webidl\"] } }, { any_file = { include = [\"dom/security/test/**\"] } } ] }\nload = [{ type = \"file\", path = \"any.md\" }]\n\n[[rules]]\nname = \"reviewer gated\"\nwhen = { all = [ { any_file = { include = [\"**\"] } }, { review = { reviewer = [\"someone\"] } } ] }\nload = [{ type = \"file\", path = \"never.md\" }]\n\n[[rules]]\nname = \"not patch\"\nwhen = { not = { patch = { is_backport = true } } }\nload = [{ type = \"file\", path = \"not-patch.md\" }]\n",
+   "diffs": [
+    {
+     "name": "security_impl",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "security.md",
+       [
+        "not test-only"
+       ]
+      ],
+      [
+       "not-patch.md",
+       [
+        "not patch"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "security_tests",
+     "diff": "diff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "any.md",
+       [
+        "any of"
+       ]
+      ],
+      [
+       "not-patch.md",
+       [
+        "not patch"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "security_mixed",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "security.md",
+       [
+        "not test-only"
+       ]
+      ],
+      [
+       "any.md",
+       [
+        "any of"
+       ]
+      ],
+      [
+       "not-patch.md",
+       [
+        "not patch"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "webidl",
+     "diff": "diff --git a/dom/webidl/Foo.webidl b/dom/webidl/Foo.webidl\n--- a/dom/webidl/Foo.webidl\n+++ b/dom/webidl/Foo.webidl\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "any.md",
+       [
+        "any of"
+       ]
+      ],
+      [
+       "not-patch.md",
+       [
+        "not patch"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "other_rs",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "not-patch.md",
+       [
+        "not patch"
+       ]
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "file_predicate_fields",
+   "rules": "version = 1\n\n[[rules]]\nname = \"ext only\"\nwhen = { any_file = { ext = [\".sys.mjs\"] } }\nload = [{ type = \"file\", path = \"ext.md\" }]\n\n[[rules]]\nname = \"exclude only\"\nwhen = { any_file = { exclude = [\"**/test/**\"] } }\nload = [{ type = \"file\", path = \"exclude.md\" }]\n\n[[rules]]\nname = \"glob classes\"\nwhen = { any_file = { include = [\"dom/[mw]e*/**\", \"dom/b?se/*.cpp\", \"dom/[!m]*/*.webidl\"] } }\nload = [{ type = \"file\", path = \"glob.md\" }]\n\n[[rules]]\nname = \"docs only\"\nwhen = { all_files = { ext = [\".md\", \".rst\"] } }\nload = [{ type = \"file\", path = \"docs.md\" }]\n\n[[rules]]\nname = \"case\"\nwhen = { any_file = { include = [\"DOM/**\"] } }\nload = [{ type = \"file\", path = \"case.md\" }]\n",
+   "diffs": [
+    {
+     "name": "frontend_js",
+     "diff": "diff --git a/browser/components/foo/Foo.sys.mjs b/browser/components/foo/Foo.sys.mjs\n--- a/browser/components/foo/Foo.sys.mjs\n+++ b/browser/components/foo/Foo.sys.mjs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "ext.md",
+       [
+        "ext only"
+       ]
+      ],
+      [
+       "exclude.md",
+       [
+        "exclude only"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "frontend_test",
+     "diff": "diff --git a/browser/components/foo/test/browser_foo.js b/browser/components/foo/test/browser_foo.js\n--- a/browser/components/foo/test/browser_foo.js\n+++ b/browser/components/foo/test/browser_foo.js\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "media_cpp",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "exclude.md",
+       [
+        "exclude only"
+       ]
+      ],
+      [
+       "glob.md",
+       [
+        "glob classes"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "dom_cpp",
+     "diff": "diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "exclude.md",
+       [
+        "exclude only"
+       ]
+      ],
+      [
+       "glob.md",
+       [
+        "glob classes"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "webidl",
+     "diff": "diff --git a/dom/webidl/Foo.webidl b/dom/webidl/Foo.webidl\n--- a/dom/webidl/Foo.webidl\n+++ b/dom/webidl/Foo.webidl\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "exclude.md",
+       [
+        "exclude only"
+       ]
+      ],
+      [
+       "glob.md",
+       [
+        "glob classes"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "docs",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/docs/guide.rst b/dom/docs/guide.rst\n--- a/dom/docs/guide.rst\n+++ b/dom/docs/guide.rst\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "exclude.md",
+       [
+        "exclude only"
+       ]
+      ],
+      [
+       "docs.md",
+       [
+        "docs only"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "docs_and_code",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "exclude.md",
+       [
+        "exclude only"
+       ]
+      ],
+      [
+       "glob.md",
+       [
+        "glob classes"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "toolkit_snap",
+     "diff": "diff --git a/toolkit/components/foo/bar.snap b/toolkit/components/foo/bar.snap\n--- a/toolkit/components/foo/bar.snap\n+++ b/toolkit/components/foo/bar.snap\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "exclude.md",
+       [
+        "exclude only"
+       ]
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "definitions_refs",
+   "rules": "version = 1\n\n[definitions.files.media_impl]\ninclude = [\"dom/media/**\"]\nexclude = [\"dom/media/test/**\", \"dom/media/**/Generated*.cpp\"]\next = [\".cpp\", \".h\"]\n\n[[rules]]\nname = \"media\"\nwhen = { any_file = { ref = \"files.media_impl\" } }\nload = [{ type = \"file\", path = \"media.md\" }]\n\n[[rules]]\nname = \"no media\"\nwhen = { not = { any_file = { ref = \"files.media_impl\" } } }\nload = [{ type = \"file\", path = \"no-media.md\" }]\n",
+   "diffs": [
+    {
+     "name": "media_cpp",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "media.md",
+       [
+        "media"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "media_test",
+     "diff": "diff --git a/dom/media/test/test_foo.html b/dom/media/test/test_foo.html\n--- a/dom/media/test/test_foo.html\n+++ b/dom/media/test/test_foo.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "no-media.md",
+       [
+        "no media"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "media_generated",
+     "diff": "diff --git a/dom/media/platforms/GeneratedFoo.cpp b/dom/media/platforms/GeneratedFoo.cpp\n--- a/dom/media/platforms/GeneratedFoo.cpp\n+++ b/dom/media/platforms/GeneratedFoo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "no-media.md",
+       [
+        "no media"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "other_rs",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       "no-media.md",
+       [
+        "no media"
+       ]
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "diff_regex_sides",
+   "rules": "version = 1\n\n[[rules]]\nname = \"old\"\nwhen = { any_file = { diff_regex = \"old_call\", side = \"old\" } }\nload = [{ type = \"file\", path = \"old.md\" }]\n\n[[rules]]\nname = \"new\"\nwhen = { any_file = { diff_regex = \"new_call\", side = \"new\" } }\nload = [{ type = \"file\", path = \"new.md\" }]\n\n[[rules]]\nname = \"any default\"\nwhen = { any_file = { diff_regex = \"old_call\" } }\nload = [{ type = \"file\", path = \"any.md\" }]\n\n[[rules]]\nname = \"context new\"\nwhen = { any_file = { diff_regex = \"^int x;$\", side = \"new\" } }\nload = [{ type = \"file\", path = \"context-new.md\" }]\n\n[[rules]]\nname = \"anchored\"\nwhen = { any_file = { diff_regex = \"^old_call\\\\(\\\\);$\", side = \"old\" } }\nload = [{ type = \"file\", path = \"anchored.md\" }]\n\n[[rules]]\nname = \"across lines\"\nwhen = { any_file = { diff_regex = \"int x;\\\\s*old_call\" } }\nload = [{ type = \"file\", path = \"across.md\" }]\n\n[[rules]]\nname = \"absent\"\nwhen = { any_file = { diff_regex = \"absent\" } }\nload = [{ type = \"file\", path = \"absent.md\" }]\n\n[[rules]]\nname = \"with include\"\nwhen = { any_file = { diff_regex = \"old_call\", include = [\"dom/canvas/**\"] } }\nload = [{ type = \"file\", path = \"include.md\" }]\n\n[[rules]]\nname = \"with exclude\"\nwhen = { any_file = { diff_regex = \"old_call\", exclude = [\"dom/media/**\"] } }\nload = [{ type = \"file\", path = \"exclude.md\" }]\n\n[[rules]]\nname = \"with ext\"\nwhen = { any_file = { diff_regex = \"old_call\", ext = [\".js\"] } }\nload = [{ type = \"file\", path = \"ext.md\" }]\n\n[[rules]]\nname = \"every file\"\nwhen = { all_files = { diff_regex = \"old_call\", side = \"old\" } }\nload = [{ type = \"file\", path = \"every.md\" }]\n\n[[rules]]\nname = \"crlf\"\nwhen = { any_file = { diff_regex = \"^old$\", side = \"old\" } }\nload = [{ type = \"file\", path = \"crlf.md\" }]\n",
+   "diffs": [
+    {
+     "name": "content",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       "old.md",
+       [
+        "old"
+       ]
+      ],
+      [
+       "new.md",
+       [
+        "new"
+       ]
+      ],
+      [
+       "any.md",
+       [
+        "any default"
+       ]
+      ],
+      [
+       "context-new.md",
+       [
+        "context new"
+       ]
+      ],
+      [
+       "anchored.md",
+       [
+        "anchored"
+       ]
+      ],
+      [
+       "every.md",
+       [
+        "every file"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "content_other",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       "old.md",
+       [
+        "old"
+       ]
+      ],
+      [
+       "new.md",
+       [
+        "new"
+       ]
+      ],
+      [
+       "any.md",
+       [
+        "any default"
+       ]
+      ],
+      [
+       "context-new.md",
+       [
+        "context new"
+       ]
+      ],
+      [
+       "anchored.md",
+       [
+        "anchored"
+       ]
+      ],
+      [
+       "exclude.md",
+       [
+        "with exclude"
+       ]
+      ],
+      [
+       "every.md",
+       [
+        "every file"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "content_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       "old.md",
+       [
+        "old"
+       ]
+      ],
+      [
+       "new.md",
+       [
+        "new"
+       ]
+      ],
+      [
+       "any.md",
+       [
+        "any default"
+       ]
+      ],
+      [
+       "context-new.md",
+       [
+        "context new"
+       ]
+      ],
+      [
+       "anchored.md",
+       [
+        "anchored"
+       ]
+      ],
+      [
+       "every.md",
+       [
+        "every file"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "content_one_of_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,1 +1,1 @@\n-nothing\n+nothing else\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       "old.md",
+       [
+        "old"
+       ]
+      ],
+      [
+       "new.md",
+       [
+        "new"
+       ]
+      ],
+      [
+       "any.md",
+       [
+        "any default"
+       ]
+      ],
+      [
+       "context-new.md",
+       [
+        "context new"
+       ]
+      ],
+      [
+       "anchored.md",
+       [
+        "anchored"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "added",
+     "diff": "diff --git a/dom/media/New.cpp b/dom/media/New.cpp\nnew file mode 100644\n--- /dev/null\n+++ b/dom/media/New.cpp\n@@ -0,0 +1,1 @@\n+new_call();\n",
+     "loads": [
+      [
+       "new.md",
+       [
+        "new"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "removed",
+     "diff": "diff --git a/dom/media/Gone.cpp b/dom/media/Gone.cpp\ndeleted file mode 100644\n--- a/dom/media/Gone.cpp\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old_call();\n",
+     "loads": [
+      [
+       "old.md",
+       [
+        "old"
+       ]
+      ],
+      [
+       "any.md",
+       [
+        "any default"
+       ]
+      ],
+      [
+       "anchored.md",
+       [
+        "anchored"
+       ]
+      ],
+      [
+       "every.md",
+       [
+        "every file"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "renamed",
+     "diff": "diff --git a/dom/media/Old.cpp b/dom/canvas/New.cpp\nrename from dom/media/Old.cpp\nrename to dom/canvas/New.cpp\n--- a/dom/media/Old.cpp\n+++ b/dom/canvas/New.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n+new_call();\n",
+     "loads": [
+      [
+       "old.md",
+       [
+        "old"
+       ]
+      ],
+      [
+       "new.md",
+       [
+        "new"
+       ]
+      ],
+      [
+       "any.md",
+       [
+        "any default"
+       ]
+      ],
+      [
+       "anchored.md",
+       [
+        "anchored"
+       ]
+      ],
+      [
+       "include.md",
+       [
+        "with include"
+       ]
+      ],
+      [
+       "exclude.md",
+       [
+        "with exclude"
+       ]
+      ],
+      [
+       "every.md",
+       [
+        "every file"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "crlf",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old\r\n+new\r\n",
+     "loads": [
+      [
+       "crlf.md",
+       [
+        "crlf"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "no_newline",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n\\ No newline at end of file\n+new_call();\n",
+     "loads": [
+      [
+       "old.md",
+       [
+        "old"
+       ]
+      ],
+      [
+       "new.md",
+       [
+        "new"
+       ]
+      ],
+      [
+       "any.md",
+       [
+        "any default"
+       ]
+      ],
+      [
+       "anchored.md",
+       [
+        "anchored"
+       ]
+      ],
+      [
+       "exclude.md",
+       [
+        "with exclude"
+       ]
+      ],
+      [
+       "every.md",
+       [
+        "every file"
+       ]
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "diff_regex_python_syntax",
+   "rules": "version = 1\n\n[[rules]]\nname = \"lookahead\"\nwhen = { any_file = { diff_regex = \"foo(?!bar)\" } }\nload = [{ type = \"file\", path = \"lookahead.md\" }]\n\n[[rules]]\nname = \"negative lookbehind\"\nwhen = { any_file = { diff_regex = \"(?<!// )TODO\" } }\nload = [{ type = \"file\", path = \"never.md\" }]\n\n[[rules]]\nname = \"lookbehind\"\nwhen = { any_file = { diff_regex = \"(?<=// )TODO\" } }\nload = [{ type = \"file\", path = \"lookbehind.md\" }]\n\n[[rules]]\nname = \"backreference\"\nwhen = { any_file = { diff_regex = \"(\\\\w+)\\\\(\\\\1\\\\)\" } }\nload = [{ type = \"file\", path = \"backref.md\" }]\n\n[[rules]]\nname = \"named group\"\nwhen = { any_file = { diff_regex = \"(?P<fn>bar)\\\\((?P=fn)?y\\\\)\" } }\nload = [{ type = \"file\", path = \"named.md\" }]\n\n[[rules]]\nname = \"inline flags\"\nwhen = { any_file = { diff_regex = \"(?i)let X\" } }\nload = [{ type = \"file\", path = \"flags.md\" }]\n\n[[rules]]\nname = \"unicode class\"\nwhen = { any_file = { diff_regex = \"^\\\\w+\\\\(\\\\w\\\\); \\\\w+\" } }\nload = [{ type = \"file\", path = \"unicode.md\" }]\n",
+   "diffs": [
+    {
+     "name": "regex_bait",
+     "diff": "diff --git a/src/a.js b/src/a.js\n--- a/src/a.js\n+++ b/src/a.js\n@@ -1,1 +1,1 @@\n-foo(foo)\n+foobar(x); bar(y)\ndiff --git a/src/b.js b/src/b.js\n--- a/src/b.js\n+++ b/src/b.js\n@@ -1,1 +1,1 @@\n-let x = 1;\n+let x = 1; // TODO: remove\n",
+     "loads": [
+      [
+       "lookahead.md",
+       [
+        "lookahead"
+       ]
+      ],
+      [
+       "lookbehind.md",
+       [
+        "lookbehind"
+       ]
+      ],
+      [
+       "backref.md",
+       [
+        "backreference"
+       ]
+      ],
+      [
+       "named.md",
+       [
+        "named group"
+       ]
+      ],
+      [
+       "flags.md",
+       [
+        "inline flags"
+       ]
+      ],
+      [
+       "unicode.md",
+       [
+        "unicode class"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "content",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    }
+   ]
+  },
+  {
+   "name": "tolerated_unknown_rule_field",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\ndescripton = \"typo\"\nwhen = { any_file = { ext = [\".cpp\"] } }\nload = [{ type = \"file\", path = \"x.md\" }]\n\n[[rules]]\nname = \"ok\"\nwhen = { any_file = { include = [\"**\"] } }\nload = [{ type = \"file\", path = \"ok.md\" }]\n",
+   "error": "rules[0]: unknown field(s): descripton"
+  },
+  {
+   "name": "tolerated_unknown_action_type",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { ext = [\".cpp\"] } }\nload = [{ type = \"url\", path = \"x\" }, { type = \"file\", path = \"x.md\" }]\n\n[[rules]]\nname = \"ok\"\nwhen = { any_file = { include = [\"**\"] } }\nload = [{ type = \"file\", path = \"ok.md\" }]\n",
+   "error": "rules[0].load[0].type: unknown action type 'url'"
+  },
+  {
+   "name": "tolerated_unknown_predicate",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { some_file = { ext = [\".cpp\"] } }\nload = [{ type = \"file\", path = \"x.md\" }]\n\n[[rules]]\nname = \"ok\"\nwhen = { any_file = { include = [\"**\"] } }\nload = [{ type = \"file\", path = \"ok.md\" }]\n",
+   "error": "rules[0].when: unknown field(s): some_file"
+  },
+  {
+   "name": "tolerated_unknown_predicate_under_not",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { not = { some_file = { ext = [\".js\"] } } }\nload = [{ type = \"file\", path = \"x.md\" }]\n\n[[rules]]\nname = \"ok\"\nwhen = { any_file = { include = [\"**\"] } }\nload = [{ type = \"file\", path = \"ok.md\" }]\n",
+   "error": "rules[0].when.not: unknown field(s): some_file"
+  },
+  {
+   "name": "tolerated_unknown_file_field",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { includes = [\"dom/**\"] } }\nload = [{ type = \"file\", path = \"x.md\" }]\n\n[[rules]]\nname = \"ok\"\nwhen = { any_file = { include = [\"**\"] } }\nload = [{ type = \"file\", path = \"ok.md\" }]\n",
+   "error": "rules[0].when.any_file: unknown field(s): includes"
+  },
+  {
+   "name": "tolerated_new_file_field",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { include = [\"dom/**\"], max_lines = 10 } }\nload = [{ type = \"file\", path = \"x.md\" }]\n\n[[rules]]\nname = \"ok\"\nwhen = { any_file = { include = [\"**\"] } }\nload = [{ type = \"file\", path = \"ok.md\" }]\n",
+   "error": "rules[0].when.any_file: unknown field(s): max_lines"
+  },
+  {
+   "name": "tolerated_empty_file_predicate",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = {} }\nload = [{ type = \"file\", path = \"x.md\" }]\n\n[[rules]]\nname = \"ok\"\nwhen = { any_file = { include = [\"**\"] } }\nload = [{ type = \"file\", path = \"ok.md\" }]\n",
+   "error": "rules[0].when.any_file: expected include, exclude, ext, or diff_regex"
+  },
+  {
+   "name": "tolerated_variable_width_lookbehind",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { diff_regex = \"(?<!//.*)TODO\" } }\nload = [{ type = \"file\", path = \"x.md\" }]\n\n[[rules]]\nname = \"ok\"\nwhen = { any_file = { include = [\"**\"] } }\nload = [{ type = \"file\", path = \"ok.md\" }]\n",
+   "error": "rules[0].when.any_file.diff_regex: invalid regex '(?<!//.*)TODO': look-behind requires fixed-width pattern"
+  },
+  {
+   "name": "rejects_missing_version",
+   "rules": "rules = []\n",
+   "error": "version: expected 1"
+  },
+  {
+   "name": "rejects_missing_when",
+   "rules": "version = 1\n[[rules]]\nname = \"x\"\nload = []\n",
+   "error": "rules[0].when: required"
+  },
+  {
+   "name": "rejects_two_predicates",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { ext = [\".js\"] }, all_files = { ext = [\".js\"] } }\nload = [{ type = \"file\", path = \"x.md\" }]\n",
+   "error": "rules[0].when: expected exactly one predicate"
+  },
+  {
+   "name": "rejects_empty_all",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { all = [] }\nload = [{ type = \"file\", path = \"x.md\" }]\n",
+   "error": "rules[0].when.all: expected non-empty list"
+  },
+  {
+   "name": "rejects_unknown_ref",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { ref = \"files.nope\" } }\nload = [{ type = \"file\", path = \"x.md\" }]\n",
+   "error": "rules[0].when.any_file.ref: unknown ref 'files.nope'"
+  },
+  {
+   "name": "rejects_ref_with_fields",
+   "rules": "version = 1\n\n[definitions.files.a]\next = [\".js\"]\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { ref = \"files.a\", ext = [\".js\"] } }\nload = [{ type = \"file\", path = \"x.md\" }]\n",
+   "error": "rules[0].when.any_file.ref: cannot combine with fields"
+  },
+  {
+   "name": "rejects_invalid_regex",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { diff_regex = \"(\" } }\nload = [{ type = \"file\", path = \"x.md\" }]\n",
+   "error": "rules[0].when.any_file.diff_regex: invalid regex '(': missing ), unterminated subpattern at position 0"
+  },
+  {
+   "name": "rejects_huge_repeat",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { diff_regex = \"a{99999999999}\" } }\nload = [{ type = \"file\", path = \"x.md\" }]\n",
+   "error": "rules[0].when.any_file.diff_regex: invalid regex 'a{99999999999}': the repetition number is too large"
+  },
+  {
+   "name": "rejects_deep_nesting",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { diff_regex = \"(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((())))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))\" } }\nload = [{ type = \"file\", path = \"x.md\" }]\n",
+   "error": "rules[0].when.any_file.diff_regex: invalid regex '(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((())))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))': maximum recursion depth exceeded"
+  },
+  {
+   "name": "rejects_bad_side",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { diff_regex = \"a\", side = \"both\" } }\nload = [{ type = \"file\", path = \"x.md\" }]\n",
+   "error": "rules[0].when.any_file.side: expected one of old, new, any, got 'both'"
+  },
+  {
+   "name": "rejects_file_without_path",
+   "rules": "version = 1\n\n[[rules]]\nname = \"x\"\nwhen = { any_file = { ext = [\".js\"] } }\nload = [{ type = \"file\" }]\n",
+   "error": "rules[0].load[0].path: required for file"
+  },
+  {
+   "name": "docs_example_file",
+   "rules": "# Proposed review-context.toml external content rules.\n#\n# This is a design sketch for the next rule language, not the format currently\n# accepted by the loader.\n#\n# This file is intentionally verbose. It shows the major language features and\n# comments on what each one does.\n\n# Version is required so the parser can reject files written for a future\n# incompatible format.\nversion = 1\n\n# GitHub loads are restricted. The current review-context repo is always\n# allowed. Entries ending in `/` allow every repo under that organization;\n# entries in `org/repo` form allow a single repo.\n[policy.github]\nallowed_repos = [\n  \"mozilla/\",\n  \"web-platform-tests/wpt\",\n  \"whatwg/html\",\n]\n\n# Definitions are reusable predicate fragments. They are expanded structurally,\n# as if the referenced table had been written inline. The parser should reject\n# unknown refs, cycles, and refs to the wrong predicate kind.\n[definitions.files.media_impl]\ninclude = [\"dom/media/**\"]\nexclude = [\n  \"dom/media/test/**\",\n  \"dom/media/gtest/**\",\n  \"dom/media/webaudio/test/**\",\n  \"dom/media/**/Generated*.cpp\",\n]\next = [\".cpp\", \".h\", \".mm\"]\n\n[definitions.files.frontend_ui]\ninclude = [\n  \"browser/components/**\",\n  \"browser/base/content/**\",\n  \"toolkit/components/**\",\n  \"toolkit/content/**\",\n]\nexclude = [\n  \"browser/components/**/test/**\",\n  \"toolkit/components/**/test/**\",\n  \"**/*.snap\",\n]\next = [\".js\", \".mjs\", \".sys.mjs\", \".html\", \".xhtml\", \".css\", \".scss\"]\n\n[definitions.files.docs]\next = [\".md\", \".rst\"]\n\n# Metadata predicates can be reusable too. A predicate can only reference a\n# definition from its own namespace: `bugzilla` refs `definitions.bugzilla.*`,\n# `review` refs `definitions.review.*`, and `patch` refs\n# `definitions.patch.*`.\n[definitions.bugzilla.dom_api]\ncomponent = [\"Core::DOM: Core & HTML\", \"Core::DOM: Events\"]\n\n[definitions.review.frontend_reviewers]\n# `reviewer` matches both blocking and non-blocking reviewers.\nreviewer = [\"frontend-reviewers\"]\n\n[definitions.review.dom_reviewers]\nreviewer = [\"dom-reviewers\", \"webidl-reviewers\"]\n\n[definitions.review.blocking_media_reviewers]\nblocking_reviewer = [\"padenot\", \"media-reviewers\"]\n\n[definitions.patch.backport_repositories]\nis_backport = true\nrepository = [\"firefox-beta\", \"firefox-release\", \"firefox-esr\"]\n\n# `priority` is optional. It defaults to 0 and only controls ordering among\n# loaded external content blocks. Higher priority loads first. Ties preserve\n# declaration order. All external content is injected before the patch diff.\n[[rules]]\nname = \"Media: implementation\"\ndescription = \"Load media architecture and realtime-safety guidance for C++ media changes.\"\nowners = [\"media-reviewers\"]\npriority = 80\n\n# `all` means every child predicate must match.\n# `any_file` means at least one changed file must match the file predicate.\n# The file predicate uses the reusable definition above.\nwhen = { all = [\n  { any_file = { ref = \"files.media_impl\" } },\n] }\n\n# `kind` is an optional free-form audit/prompt hint. Load failures are\n# non-fatal: the loader logs an error and continues with remaining loads.\nload = [\n  { type = \"file\", path = \".claude/review/media-architecture.md\", kind = \"architecture\" },\n  { type = \"file\", repo = \"mozilla/cubeb\", branch = \"main\", path = \"docs/realtime-programming.md\", kind = \"policy\" },\n]\n\n\n[[rules]]\nname = \"Firefox frontend: JS, HTML, CSS\"\ndescription = \"Load frontend conventions for browser chrome, toolkit UI, and component styles.\"\nowners = [\"frontend-reviewers\"]\npriority = 60\n\n# `any` means at least one child predicate must match.\n# This rule fires for frontend UI files when a frontend reviewer/group is\n# assigned.\nwhen = { all = [\n  { any_file = { ref = \"files.frontend_ui\" } },\n  { review = { ref = \"review.frontend_reviewers\" } },\n] }\n\nload = [\n  { type = \"file\", path = \".claude/review/firefox-frontend.md\", kind = \"style-guide\" },\n  { type = \"file\", path = \"browser/docs/frontend/performance.md\", kind = \"performance\" },\n]\n\n\n[[rules]]\nname = \"DOM API implementation\"\ndescription = \"Load WebIDL and DOM binding guidance for changes that expose or implement web APIs.\"\nowners = [\"dom-reviewers\"]\npriority = 90\n\n# Boolean composition can be nested. This rule fires for:\n# - any WebIDL file under dom/,\n# - C++/header changes under dom/ when Bugzilla says this is a DOM bug, or\n# - DOM binding implementation files when a DOM/WebIDL reviewer is assigned.\nwhen = { any = [\n  { any_file = { include = [\"dom/**\"], ext = [\".webidl\"] } },\n  { all = [\n    { any_file = { include = [\"dom/**\"], ext = [\".cpp\", \".h\"] } },\n    { bugzilla = { ref = \"bugzilla.dom_api\" } },\n  ] },\n  { all = [\n    { any_file = { include = [\"dom/bindings/**\"], ext = [\".cpp\", \".h\", \".py\"] } },\n    { review = { ref = \"review.dom_reviewers\" } },\n  ] },\n] }\n\nload = [\n  { type = \"file\", path = \".claude/review/dom-api.md\", kind = \"api-contract\" },\n  { type = \"file\", path = \"dom/docs/webidl-bindings.md\", kind = \"reference\" },\n]\n\n\n[[rules]]\nname = \"Docs-only change\"\ndescription = \"Load writing and API documentation guidance when every changed file is documentation.\"\nowners = [\"docs-reviewers\"]\n\n# `all_files` means every changed file must match the file predicate. This is\n# useful for patch-shape rules such as docs-only, tests-only, or generated-only.\n# This rule intentionally omits priority; it defaults to 0.\nwhen = { all_files = { ref = \"files.docs\" } }\n\nload = [\n  { type = \"file\", path = \".claude/review/docs.md\", kind = \"style-guide\" },\n]\n\n\n[[rules]]\nname = \"Security-sensitive DOM changes\"\ndescription = \"Load security guidance for non-test security-relevant DOM changes.\"\nowners = [\"sec-reviewers\", \"dom-reviewers\"]\npriority = 100\n\n# `not` negates its child predicate. This rule fires when some DOM security\n# file changed, but the patch is not test-only.\nwhen = { all = [\n  { any_file = { include = [\"dom/security/**\"], ext = [\".cpp\", \".h\", \".webidl\"] } },\n  { not = { all_files = { include = [\"dom/security/test/**\"] } } },\n] }\n\nload = [\n  { type = \"file\", path = \".claude/review/security-sensitive.md\", kind = \"policy\" },\n]\n\n\n[[rules]]\nname = \"Backport risk checklist\"\ndescription = \"Load release-branch guidance for patches targeting a backport repository or branch.\"\nowners = [\"release-managers\"]\npriority = 70\n\n# `patch.repository` and `patch.is_backport` come from trusted patch metadata.\n# For GitHub entrypoints, repository is org/project. For Phabricator reviews,\n# repository is the target Phabricator repository exposed by the Mozilla MCP.\nwhen = { all = [\n  { patch = { ref = \"patch.backport_repositories\" } },\n] }\n\nload = [\n  { type = \"file\", path = \".claude/review/backport-risk.md\", kind = \"release-policy\" },\n]\n\n\n[[rules]]\nname = \"Blocking reviewer guidance\"\ndescription = \"Load reviewer-specific expectations when a blocking media reviewer is assigned.\"\nowners = [\"media-reviewers\"]\npriority = 85\n\n# Review identities are Phabricator emails or review groups.\n# `blocking_reviewer` narrows to reviewers whose approval is required before\n# landing. Those reviewers also match ordinary `reviewer` predicates.\nwhen = { all = [\n  { any_file = { ref = \"files.media_impl\" } },\n  { review = { ref = \"review.blocking_media_reviewers\" } },\n] }\n\n# Dedupe is global per review. If another matched rule already loaded\n# media-architecture.md, this action records this rule in the manifest but does\n# not fetch or inject the same source a second time.\nload = [\n  { type = \"file\", path = \".claude/review/media-architecture.md\", kind = \"architecture\" },\n  { type = \"file\", path = \".claude/review/media-reviewer-checklist.md\", kind = \"checklist\" },\n]\n\n\n[[rules]]\nname = \"Related revision context\"\ndescription = \"Load another reviewed diff when a patch depends on behavior from a known revision.\"\nowners = [\"media-reviewers\"]\n\n# `fetch_revision` injects a trusted diff as context. Phabricator revisions are\n# fetched through the platform client/MCP path; GitHub commits use repo+hash.\nwhen = { any_file = { include = [\"dom/media/mediacontrol/**\"] } }\n\nload = [\n  { type = \"fetch_revision\", revision = \"D303229\", kind = \"related-diff\" },\n  { type = \"fetch_revision\", repo = \"mozilla/cubeb\", hash = \"0123456789abcdef0123456789abcdef01234567\", kind = \"related-diff\" },\n]\n",
+   "diffs": [
+    {
+     "name": "media_cpp",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/review/media-architecture.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "media_test",
+     "diff": "diff --git a/dom/media/test/test_foo.html b/dom/media/test/test_foo.html\n--- a/dom/media/test/test_foo.html\n+++ b/dom/media/test/test_foo.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "media_generated",
+     "diff": "diff --git a/dom/media/platforms/GeneratedFoo.cpp b/dom/media/platforms/GeneratedFoo.cpp\n--- a/dom/media/platforms/GeneratedFoo.cpp\n+++ b/dom/media/platforms/GeneratedFoo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "webidl",
+     "diff": "diff --git a/dom/webidl/Foo.webidl b/dom/webidl/Foo.webidl\n--- a/dom/webidl/Foo.webidl\n+++ b/dom/webidl/Foo.webidl\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/review/dom-api.md",
+       [
+        "DOM API implementation"
+       ]
+      ],
+      [
+       "dom/docs/webidl-bindings.md",
+       [
+        "DOM API implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "dom_cpp",
+     "diff": "diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "bindings",
+     "diff": "diff --git a/dom/bindings/Codegen.py b/dom/bindings/Codegen.py\n--- a/dom/bindings/Codegen.py\n+++ b/dom/bindings/Codegen.py\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "frontend_js",
+     "diff": "diff --git a/browser/components/foo/Foo.sys.mjs b/browser/components/foo/Foo.sys.mjs\n--- a/browser/components/foo/Foo.sys.mjs\n+++ b/browser/components/foo/Foo.sys.mjs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "frontend_test",
+     "diff": "diff --git a/browser/components/foo/test/browser_foo.js b/browser/components/foo/test/browser_foo.js\n--- a/browser/components/foo/test/browser_foo.js\n+++ b/browser/components/foo/test/browser_foo.js\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "toolkit_snap",
+     "diff": "diff --git a/toolkit/components/foo/bar.snap b/toolkit/components/foo/bar.snap\n--- a/toolkit/components/foo/bar.snap\n+++ b/toolkit/components/foo/bar.snap\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "docs",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/docs/guide.rst b/dom/docs/guide.rst\n--- a/dom/docs/guide.rst\n+++ b/dom/docs/guide.rst\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/review/docs.md",
+       [
+        "Docs-only change"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "docs_and_code",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_impl",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/review/security-sensitive.md",
+       [
+        "Security-sensitive DOM changes"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "security_tests",
+     "diff": "diff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_mixed",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/review/security-sensitive.md",
+       [
+        "Security-sensitive DOM changes"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "mediacontrol",
+     "diff": "diff --git a/dom/media/mediacontrol/MediaControlService.cpp b/dom/media/mediacontrol/MediaControlService.cpp\n--- a/dom/media/mediacontrol/MediaControlService.cpp\n+++ b/dom/media/mediacontrol/MediaControlService.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/review/media-architecture.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "other_rs",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "content",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       ".claude/review/media-architecture.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "content_other",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    },
+    {
+     "name": "content_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       ".claude/review/media-architecture.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "content_one_of_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,1 +1,1 @@\n-nothing\n+nothing else\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       ".claude/review/media-architecture.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "added",
+     "diff": "diff --git a/dom/media/New.cpp b/dom/media/New.cpp\nnew file mode 100644\n--- /dev/null\n+++ b/dom/media/New.cpp\n@@ -0,0 +1,1 @@\n+new_call();\n",
+     "loads": [
+      [
+       ".claude/review/media-architecture.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "removed",
+     "diff": "diff --git a/dom/media/Gone.cpp b/dom/media/Gone.cpp\ndeleted file mode 100644\n--- a/dom/media/Gone.cpp\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old_call();\n",
+     "loads": [
+      [
+       ".claude/review/media-architecture.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "renamed",
+     "diff": "diff --git a/dom/media/Old.cpp b/dom/canvas/New.cpp\nrename from dom/media/Old.cpp\nrename to dom/canvas/New.cpp\n--- a/dom/media/Old.cpp\n+++ b/dom/canvas/New.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "crlf",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old\r\n+new\r\n",
+     "loads": []
+    },
+    {
+     "name": "no_newline",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n\\ No newline at end of file\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "regex_bait",
+     "diff": "diff --git a/src/a.js b/src/a.js\n--- a/src/a.js\n+++ b/src/a.js\n@@ -1,1 +1,1 @@\n-foo(foo)\n+foobar(x); bar(y)\ndiff --git a/src/b.js b/src/b.js\n--- a/src/b.js\n+++ b/src/b.js\n@@ -1,1 +1,1 @@\n-let x = 1;\n+let x = 1; // TODO: remove\n",
+     "loads": []
+    }
+   ]
+  },
+  {
+   "name": "code-review-skills.md:162",
+   "rules": "version = 1\n\n[[rules]]\nname = \"DOM: Web Audio C++\"\nwhen = { any_file = { include = [\"dom/media/webaudio/**\"], ext = [\".cpp\", \".h\"] } }\nload = [\n  { type = \"file\", path = \".claude/skills/dom-audio/SKILL.md\" },\n]\n",
+   "diffs": [
+    {
+     "name": "media_cpp",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "media_test",
+     "diff": "diff --git a/dom/media/test/test_foo.html b/dom/media/test/test_foo.html\n--- a/dom/media/test/test_foo.html\n+++ b/dom/media/test/test_foo.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "media_generated",
+     "diff": "diff --git a/dom/media/platforms/GeneratedFoo.cpp b/dom/media/platforms/GeneratedFoo.cpp\n--- a/dom/media/platforms/GeneratedFoo.cpp\n+++ b/dom/media/platforms/GeneratedFoo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "webidl",
+     "diff": "diff --git a/dom/webidl/Foo.webidl b/dom/webidl/Foo.webidl\n--- a/dom/webidl/Foo.webidl\n+++ b/dom/webidl/Foo.webidl\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "dom_cpp",
+     "diff": "diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "bindings",
+     "diff": "diff --git a/dom/bindings/Codegen.py b/dom/bindings/Codegen.py\n--- a/dom/bindings/Codegen.py\n+++ b/dom/bindings/Codegen.py\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "frontend_js",
+     "diff": "diff --git a/browser/components/foo/Foo.sys.mjs b/browser/components/foo/Foo.sys.mjs\n--- a/browser/components/foo/Foo.sys.mjs\n+++ b/browser/components/foo/Foo.sys.mjs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "frontend_test",
+     "diff": "diff --git a/browser/components/foo/test/browser_foo.js b/browser/components/foo/test/browser_foo.js\n--- a/browser/components/foo/test/browser_foo.js\n+++ b/browser/components/foo/test/browser_foo.js\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "toolkit_snap",
+     "diff": "diff --git a/toolkit/components/foo/bar.snap b/toolkit/components/foo/bar.snap\n--- a/toolkit/components/foo/bar.snap\n+++ b/toolkit/components/foo/bar.snap\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "docs",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/docs/guide.rst b/dom/docs/guide.rst\n--- a/dom/docs/guide.rst\n+++ b/dom/docs/guide.rst\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "docs_and_code",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_impl",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_tests",
+     "diff": "diff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_mixed",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "mediacontrol",
+     "diff": "diff --git a/dom/media/mediacontrol/MediaControlService.cpp b/dom/media/mediacontrol/MediaControlService.cpp\n--- a/dom/media/mediacontrol/MediaControlService.cpp\n+++ b/dom/media/mediacontrol/MediaControlService.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "other_rs",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "content",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    },
+    {
+     "name": "content_other",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    },
+    {
+     "name": "content_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    },
+    {
+     "name": "content_one_of_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,1 +1,1 @@\n-nothing\n+nothing else\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    },
+    {
+     "name": "added",
+     "diff": "diff --git a/dom/media/New.cpp b/dom/media/New.cpp\nnew file mode 100644\n--- /dev/null\n+++ b/dom/media/New.cpp\n@@ -0,0 +1,1 @@\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "removed",
+     "diff": "diff --git a/dom/media/Gone.cpp b/dom/media/Gone.cpp\ndeleted file mode 100644\n--- a/dom/media/Gone.cpp\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old_call();\n",
+     "loads": []
+    },
+    {
+     "name": "renamed",
+     "diff": "diff --git a/dom/media/Old.cpp b/dom/canvas/New.cpp\nrename from dom/media/Old.cpp\nrename to dom/canvas/New.cpp\n--- a/dom/media/Old.cpp\n+++ b/dom/canvas/New.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "crlf",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old\r\n+new\r\n",
+     "loads": []
+    },
+    {
+     "name": "no_newline",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n\\ No newline at end of file\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "regex_bait",
+     "diff": "diff --git a/src/a.js b/src/a.js\n--- a/src/a.js\n+++ b/src/a.js\n@@ -1,1 +1,1 @@\n-foo(foo)\n+foobar(x); bar(y)\ndiff --git a/src/b.js b/src/b.js\n--- a/src/b.js\n+++ b/src/b.js\n@@ -1,1 +1,1 @@\n-let x = 1;\n+let x = 1; // TODO: remove\n",
+     "loads": []
+    }
+   ]
+  },
+  {
+   "name": "code-review-skills.md:231",
+   "rules": "version = 1\n\n[[rules]]\nname = \"DOM: removed nsresult checks\"\nwhen = { any_file = { ext = [\".cpp\", \".h\"], diff_regex = \"NS_ENSURE_SUCCESS\\\\(\", side = \"old\" } }\nload = [\n  { type = \"file\", path = \".claude/skills/dom-errors/SKILL.md\" },\n]\n",
+   "diffs": [
+    {
+     "name": "media_cpp",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "media_test",
+     "diff": "diff --git a/dom/media/test/test_foo.html b/dom/media/test/test_foo.html\n--- a/dom/media/test/test_foo.html\n+++ b/dom/media/test/test_foo.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "media_generated",
+     "diff": "diff --git a/dom/media/platforms/GeneratedFoo.cpp b/dom/media/platforms/GeneratedFoo.cpp\n--- a/dom/media/platforms/GeneratedFoo.cpp\n+++ b/dom/media/platforms/GeneratedFoo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "webidl",
+     "diff": "diff --git a/dom/webidl/Foo.webidl b/dom/webidl/Foo.webidl\n--- a/dom/webidl/Foo.webidl\n+++ b/dom/webidl/Foo.webidl\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "dom_cpp",
+     "diff": "diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "bindings",
+     "diff": "diff --git a/dom/bindings/Codegen.py b/dom/bindings/Codegen.py\n--- a/dom/bindings/Codegen.py\n+++ b/dom/bindings/Codegen.py\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "frontend_js",
+     "diff": "diff --git a/browser/components/foo/Foo.sys.mjs b/browser/components/foo/Foo.sys.mjs\n--- a/browser/components/foo/Foo.sys.mjs\n+++ b/browser/components/foo/Foo.sys.mjs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "frontend_test",
+     "diff": "diff --git a/browser/components/foo/test/browser_foo.js b/browser/components/foo/test/browser_foo.js\n--- a/browser/components/foo/test/browser_foo.js\n+++ b/browser/components/foo/test/browser_foo.js\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "toolkit_snap",
+     "diff": "diff --git a/toolkit/components/foo/bar.snap b/toolkit/components/foo/bar.snap\n--- a/toolkit/components/foo/bar.snap\n+++ b/toolkit/components/foo/bar.snap\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "docs",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/docs/guide.rst b/dom/docs/guide.rst\n--- a/dom/docs/guide.rst\n+++ b/dom/docs/guide.rst\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "docs_and_code",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_impl",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_tests",
+     "diff": "diff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_mixed",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "mediacontrol",
+     "diff": "diff --git a/dom/media/mediacontrol/MediaControlService.cpp b/dom/media/mediacontrol/MediaControlService.cpp\n--- a/dom/media/mediacontrol/MediaControlService.cpp\n+++ b/dom/media/mediacontrol/MediaControlService.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "other_rs",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "content",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    },
+    {
+     "name": "content_other",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    },
+    {
+     "name": "content_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    },
+    {
+     "name": "content_one_of_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,1 +1,1 @@\n-nothing\n+nothing else\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    },
+    {
+     "name": "added",
+     "diff": "diff --git a/dom/media/New.cpp b/dom/media/New.cpp\nnew file mode 100644\n--- /dev/null\n+++ b/dom/media/New.cpp\n@@ -0,0 +1,1 @@\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "removed",
+     "diff": "diff --git a/dom/media/Gone.cpp b/dom/media/Gone.cpp\ndeleted file mode 100644\n--- a/dom/media/Gone.cpp\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old_call();\n",
+     "loads": []
+    },
+    {
+     "name": "renamed",
+     "diff": "diff --git a/dom/media/Old.cpp b/dom/canvas/New.cpp\nrename from dom/media/Old.cpp\nrename to dom/canvas/New.cpp\n--- a/dom/media/Old.cpp\n+++ b/dom/canvas/New.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "crlf",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old\r\n+new\r\n",
+     "loads": []
+    },
+    {
+     "name": "no_newline",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n\\ No newline at end of file\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "regex_bait",
+     "diff": "diff --git a/src/a.js b/src/a.js\n--- a/src/a.js\n+++ b/src/a.js\n@@ -1,1 +1,1 @@\n-foo(foo)\n+foobar(x); bar(y)\ndiff --git a/src/b.js b/src/b.js\n--- a/src/b.js\n+++ b/src/b.js\n@@ -1,1 +1,1 @@\n-let x = 1;\n+let x = 1; // TODO: remove\n",
+     "loads": []
+    }
+   ]
+  },
+  {
+   "name": "code-review-skills.md:248",
+   "rules": "version = 1\n\n[definitions.files.media_impl]\ninclude = [\"dom/media/**\"]\nexclude = [\"dom/media/test/**\", \"dom/media/gtest/**\"]\next = [\".cpp\", \".h\", \".mm\"]\n\n[[rules]]\nname = \"Media: implementation\"\nwhen = { any_file = { ref = \"files.media_impl\" } }\nload = [\n  { type = \"file\", path = \".claude/skills/dom-media/SKILL.md\" },\n]\n",
+   "diffs": [
+    {
+     "name": "media_cpp",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "media_test",
+     "diff": "diff --git a/dom/media/test/test_foo.html b/dom/media/test/test_foo.html\n--- a/dom/media/test/test_foo.html\n+++ b/dom/media/test/test_foo.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "media_generated",
+     "diff": "diff --git a/dom/media/platforms/GeneratedFoo.cpp b/dom/media/platforms/GeneratedFoo.cpp\n--- a/dom/media/platforms/GeneratedFoo.cpp\n+++ b/dom/media/platforms/GeneratedFoo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "webidl",
+     "diff": "diff --git a/dom/webidl/Foo.webidl b/dom/webidl/Foo.webidl\n--- a/dom/webidl/Foo.webidl\n+++ b/dom/webidl/Foo.webidl\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "dom_cpp",
+     "diff": "diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "bindings",
+     "diff": "diff --git a/dom/bindings/Codegen.py b/dom/bindings/Codegen.py\n--- a/dom/bindings/Codegen.py\n+++ b/dom/bindings/Codegen.py\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "frontend_js",
+     "diff": "diff --git a/browser/components/foo/Foo.sys.mjs b/browser/components/foo/Foo.sys.mjs\n--- a/browser/components/foo/Foo.sys.mjs\n+++ b/browser/components/foo/Foo.sys.mjs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "frontend_test",
+     "diff": "diff --git a/browser/components/foo/test/browser_foo.js b/browser/components/foo/test/browser_foo.js\n--- a/browser/components/foo/test/browser_foo.js\n+++ b/browser/components/foo/test/browser_foo.js\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "toolkit_snap",
+     "diff": "diff --git a/toolkit/components/foo/bar.snap b/toolkit/components/foo/bar.snap\n--- a/toolkit/components/foo/bar.snap\n+++ b/toolkit/components/foo/bar.snap\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "docs",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/docs/guide.rst b/dom/docs/guide.rst\n--- a/dom/docs/guide.rst\n+++ b/dom/docs/guide.rst\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "docs_and_code",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_impl",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_tests",
+     "diff": "diff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_mixed",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "mediacontrol",
+     "diff": "diff --git a/dom/media/mediacontrol/MediaControlService.cpp b/dom/media/mediacontrol/MediaControlService.cpp\n--- a/dom/media/mediacontrol/MediaControlService.cpp\n+++ b/dom/media/mediacontrol/MediaControlService.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "other_rs",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "content",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "content_other",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    },
+    {
+     "name": "content_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "content_one_of_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,1 +1,1 @@\n-nothing\n+nothing else\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "added",
+     "diff": "diff --git a/dom/media/New.cpp b/dom/media/New.cpp\nnew file mode 100644\n--- /dev/null\n+++ b/dom/media/New.cpp\n@@ -0,0 +1,1 @@\n+new_call();\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "removed",
+     "diff": "diff --git a/dom/media/Gone.cpp b/dom/media/Gone.cpp\ndeleted file mode 100644\n--- a/dom/media/Gone.cpp\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old_call();\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "Media: implementation"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "renamed",
+     "diff": "diff --git a/dom/media/Old.cpp b/dom/canvas/New.cpp\nrename from dom/media/Old.cpp\nrename to dom/canvas/New.cpp\n--- a/dom/media/Old.cpp\n+++ b/dom/canvas/New.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "crlf",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old\r\n+new\r\n",
+     "loads": []
+    },
+    {
+     "name": "no_newline",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n\\ No newline at end of file\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "regex_bait",
+     "diff": "diff --git a/src/a.js b/src/a.js\n--- a/src/a.js\n+++ b/src/a.js\n@@ -1,1 +1,1 @@\n-foo(foo)\n+foobar(x); bar(y)\ndiff --git a/src/b.js b/src/b.js\n--- a/src/b.js\n+++ b/src/b.js\n@@ -1,1 +1,1 @@\n-let x = 1;\n+let x = 1; // TODO: remove\n",
+     "loads": []
+    }
+   ]
+  },
+  {
+   "name": "code-review-skills.md:296",
+   "rules": "version = 1\n\n[[rules]]\nname = \"DOM: Media C++ and tests\"\nwhen = { any_file = { include = [\"dom/media/**\"], ext = [\".cpp\", \".h\", \".html\"] } }\nload = [\n  { type = \"file\", path = \".claude/skills/dom-media/SKILL.md\" },\n]\n",
+   "diffs": [
+    {
+     "name": "media_cpp",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "DOM: Media C++ and tests"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "media_test",
+     "diff": "diff --git a/dom/media/test/test_foo.html b/dom/media/test/test_foo.html\n--- a/dom/media/test/test_foo.html\n+++ b/dom/media/test/test_foo.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "DOM: Media C++ and tests"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "media_generated",
+     "diff": "diff --git a/dom/media/platforms/GeneratedFoo.cpp b/dom/media/platforms/GeneratedFoo.cpp\n--- a/dom/media/platforms/GeneratedFoo.cpp\n+++ b/dom/media/platforms/GeneratedFoo.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "DOM: Media C++ and tests"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "webidl",
+     "diff": "diff --git a/dom/webidl/Foo.webidl b/dom/webidl/Foo.webidl\n--- a/dom/webidl/Foo.webidl\n+++ b/dom/webidl/Foo.webidl\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "dom_cpp",
+     "diff": "diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "bindings",
+     "diff": "diff --git a/dom/bindings/Codegen.py b/dom/bindings/Codegen.py\n--- a/dom/bindings/Codegen.py\n+++ b/dom/bindings/Codegen.py\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "frontend_js",
+     "diff": "diff --git a/browser/components/foo/Foo.sys.mjs b/browser/components/foo/Foo.sys.mjs\n--- a/browser/components/foo/Foo.sys.mjs\n+++ b/browser/components/foo/Foo.sys.mjs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "frontend_test",
+     "diff": "diff --git a/browser/components/foo/test/browser_foo.js b/browser/components/foo/test/browser_foo.js\n--- a/browser/components/foo/test/browser_foo.js\n+++ b/browser/components/foo/test/browser_foo.js\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "toolkit_snap",
+     "diff": "diff --git a/toolkit/components/foo/bar.snap b/toolkit/components/foo/bar.snap\n--- a/toolkit/components/foo/bar.snap\n+++ b/toolkit/components/foo/bar.snap\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "docs",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/docs/guide.rst b/dom/docs/guide.rst\n--- a/dom/docs/guide.rst\n+++ b/dom/docs/guide.rst\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "docs_and_code",
+     "diff": "diff --git a/docs/index.md b/docs/index.md\n--- a/docs/index.md\n+++ b/docs/index.md\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/base/Element.cpp b/dom/base/Element.cpp\n--- a/dom/base/Element.cpp\n+++ b/dom/base/Element.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_impl",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_tests",
+     "diff": "diff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "security_mixed",
+     "diff": "diff --git a/dom/security/nsCSPContext.cpp b/dom/security/nsCSPContext.cpp\n--- a/dom/security/nsCSPContext.cpp\n+++ b/dom/security/nsCSPContext.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\ndiff --git a/dom/security/test/test_csp.html b/dom/security/test/test_csp.html\n--- a/dom/security/test/test_csp.html\n+++ b/dom/security/test/test_csp.html\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "mediacontrol",
+     "diff": "diff --git a/dom/media/mediacontrol/MediaControlService.cpp b/dom/media/mediacontrol/MediaControlService.cpp\n--- a/dom/media/mediacontrol/MediaControlService.cpp\n+++ b/dom/media/mediacontrol/MediaControlService.cpp\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "DOM: Media C++ and tests"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "other_rs",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+     "loads": []
+    },
+    {
+     "name": "content",
+     "diff": "diff --git a/dom/media/Foo.cpp b/dom/media/Foo.cpp\n--- a/dom/media/Foo.cpp\n+++ b/dom/media/Foo.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "DOM: Media C++ and tests"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "content_other",
+     "diff": "diff --git a/other/Bar.rs b/other/Bar.rs\n--- a/other/Bar.rs\n+++ b/other/Bar.rs\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": []
+    },
+    {
+     "name": "content_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "DOM: Media C++ and tests"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "content_one_of_two",
+     "diff": "diff --git a/dom/media/A.cpp b/dom/media/A.cpp\n--- a/dom/media/A.cpp\n+++ b/dom/media/A.cpp\n@@ -1,1 +1,1 @@\n-nothing\n+nothing else\ndiff --git a/dom/media/B.cpp b/dom/media/B.cpp\n--- a/dom/media/B.cpp\n+++ b/dom/media/B.cpp\n@@ -1,3 +1,3 @@\n int x;\n-old_call();\n+new_call();\n int y;\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "DOM: Media C++ and tests"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "added",
+     "diff": "diff --git a/dom/media/New.cpp b/dom/media/New.cpp\nnew file mode 100644\n--- /dev/null\n+++ b/dom/media/New.cpp\n@@ -0,0 +1,1 @@\n+new_call();\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "DOM: Media C++ and tests"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "removed",
+     "diff": "diff --git a/dom/media/Gone.cpp b/dom/media/Gone.cpp\ndeleted file mode 100644\n--- a/dom/media/Gone.cpp\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old_call();\n",
+     "loads": [
+      [
+       ".claude/skills/dom-media/SKILL.md",
+       [
+        "DOM: Media C++ and tests"
+       ]
+      ]
+     ]
+    },
+    {
+     "name": "renamed",
+     "diff": "diff --git a/dom/media/Old.cpp b/dom/canvas/New.cpp\nrename from dom/media/Old.cpp\nrename to dom/canvas/New.cpp\n--- a/dom/media/Old.cpp\n+++ b/dom/canvas/New.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "crlf",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old\r\n+new\r\n",
+     "loads": []
+    },
+    {
+     "name": "no_newline",
+     "diff": "diff --git a/f.cpp b/f.cpp\n--- a/f.cpp\n+++ b/f.cpp\n@@ -1,1 +1,1 @@\n-old_call();\n\\ No newline at end of file\n+new_call();\n",
+     "loads": []
+    },
+    {
+     "name": "regex_bait",
+     "diff": "diff --git a/src/a.js b/src/a.js\n--- a/src/a.js\n+++ b/src/a.js\n@@ -1,1 +1,1 @@\n-foo(foo)\n+foobar(x); bar(y)\ndiff --git a/src/b.js b/src/b.js\n--- a/src/b.js\n+++ b/src/b.js\n@@ -1,1 +1,1 @@\n-let x = 1;\n+let x = 1; // TODO: remove\n",
+     "loads": []
+    }
+   ]
+  }
+ ]
+}

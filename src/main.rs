@@ -10,7 +10,7 @@ mod themes;
 
 use anyhow::{Context, Result};
 use clap::{ArgAction, Parser};
-use lrv::{agent, discovery, launch, netutil, output, types};
+use lrv::{agent, discovery, launch, netutil, output, review_context, types};
 use moz_cli_version_check::VersionChecker;
 use std::collections::HashMap;
 use std::env;
