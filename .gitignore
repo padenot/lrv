@@ -13,6 +13,7 @@
 
 # Generated bench outputs
 bench-results/
+/e2e/perf-batch-runs/
  
 # Node
 node_modules/
