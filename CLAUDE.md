@@ -22,7 +22,7 @@ just setup-e2e   # first time only
 
 ## Architecture
 
-Backend: `main.rs` (CLI), `server.rs` (routes), `diff.rs` (parsing), `types.rs`, `output.rs`, `config.rs`, `github.rs`, `phab_mcp.rs`, `phabricator.rs`, `store.rs` (SQLite comment persistence).
+Backend: `main.rs` (CLI), `server.rs` (routes), `diff.rs` (parsing), `types.rs`, `output.rs`, `config.rs`, `github.rs`, `phabricator.rs`, `store.rs` (SQLite comment persistence).
 
 Frontend (`web/src/`): `monaco-app.ts` (entry), `file-loading-methods.ts`, `stacked-view-methods.ts`, `comments-ui-methods.ts`, `commit-methods.ts`, `series-methods.ts`, `comment-draft-storage.ts`, `themes.ts`.
 
@@ -67,7 +67,6 @@ Shared behaviour (shortcuts, validation, errors) lives in `comment-form.ts`; whi
 --listen [--listen-timeout <secs>]    wait for discussion comments from this repo's running review; prints {"status": events|timeout|ended}
 --github-pr-comments <path>        pipe output of: gh api repos/OWNER/REPO/pulls/N/comments
 --github-pr [<N|O/R#N|url>]        fetch a PR's comments with gh; no value = detect PRs of every commit
---phab-mcp-comments <path>         pipe output of: mcp__moz__get_phabricator_revision
 --phab-revision [<D123>]           fetch via Conduit API (needs PHABRICATOR_API_KEY or ~/.arcrc); no value = detect from trailer
 --list-reviews                     list stored review sessions
 --recover [<id>]                   print a stored session's comments

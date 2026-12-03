@@ -1,8 +1,8 @@
 use anyhow::{Context, Result};
 use clap::{ArgAction, Parser};
 use lrv::{
-    agent, config, diff, discovery, github, launch, netutil, output, phab_mcp, phabricator,
-    repository, server, skill, store, types,
+    agent, config, diff, discovery, github, launch, netutil, output, phabricator, repository,
+    server, skill, store, types,
 };
 use moz_cli_version_check::VersionChecker;
 use std::collections::HashMap;
@@ -207,10 +207,6 @@ struct Args {
     /// Load review notes from a JSON file and render them inline with the diff. Can be repeated.
     #[arg(long)]
     review_notes_file: Vec<String>,
-
-    /// Load Phabricator comments from the markdown output of mcp__moz__get_phabricator_revision
-    #[arg(long = "phab-mcp-comments")]
-    phab_mcp_comments: Option<String>,
 
     /// Load GitHub PR review comments from a JSON file (output of `gh api repos/OWNER/REPO/pulls/N/comments`)
     #[arg(long = "github-pr-comments")]
@@ -1328,7 +1324,6 @@ async fn main() -> Result<()> {
     };
     // Explicitly requested comments win; fetching on top of them would duplicate notes.
     let explicit_comments = !args.phab_revisions.is_empty()
-        || args.phab_mcp_comments.is_some()
         || args.github_pr_comments.is_some()
         || args.github_pr.is_some();
     let config_fetch = user_config.auto_fetch_comments && !explicit_comments;
@@ -1392,11 +1387,6 @@ async fn main() -> Result<()> {
             Some(notes) => review_notes.extend(notes.iter().cloned()),
             None => eprintln!("warning: no commit has a Differential Revision trailer"),
         }
-    }
-    if let Some(path) = &args.phab_mcp_comments {
-        let text = std::fs::read_to_string(path)
-            .with_context(|| format!("Failed to read Phabricator MCP comments file: {}", path))?;
-        review_notes.extend(phab_mcp::parse_phab_mcp_output(&text)?);
     }
     if let Some(path) = &args.github_pr_comments {
         review_notes.extend(github::load_github_notes(path, &diffs)?);
