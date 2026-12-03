@@ -825,7 +825,7 @@ async fn load_phabricator_notes(
         return Ok(Vec::new());
     }
 
-    let token = phabricator::phabricator_token(base_url)?;
+    let token = phabricator::phabricator_token(base_url, base_url)?;
     let client = PhabricatorClient::new(base_url.to_string(), token)?;
     let mut notes = Vec::new();
     for (_, _, fetched) in fetch_phab_notes(
@@ -843,7 +843,10 @@ async fn load_phabricator_notes(
 
 /// Load the comments of the Phabricator revision(s) named by the commits' `Differential Revision:`
 /// trailers. `None` when no commit has one. Failures are warnings: the review must open regardless.
-async fn auto_fetch_phab(diffs: &[DiffResponse]) -> Option<Vec<ReviewNote>> {
+async fn auto_fetch_phab(
+    diffs: &[DiffResponse],
+    configured_base_url: &str,
+) -> Option<Vec<ReviewNote>> {
     let messages: Vec<Option<&str>> = diffs.iter().map(|d| d.commit_message.as_deref()).collect();
     let revisions: Vec<(usize, String, u32)> =
         phabricator::resolve_phab_targets(&[], "", &messages)
@@ -855,18 +858,6 @@ async fn auto_fetch_phab(diffs: &[DiffResponse]) -> Option<Vec<ReviewNote>> {
         return None;
     }
 
-    let client = (|| {
-        let base = &revisions[0].1;
-        let token = phabricator::phabricator_token(base)?;
-        PhabricatorClient::new(base.clone(), token)
-    })();
-    let client = match client {
-        Ok(client) => client,
-        Err(e) => {
-            eprintln!("warning: not loading Phabricator comments: {e:#}");
-            return Some(Vec::new());
-        }
-    };
     let mut hosts: Vec<(String, Vec<(usize, String)>)> = Vec::new();
     for (idx, base, id) in revisions {
         if let Some((_, revisions)) = hosts.iter_mut().find(|(host, _)| host == &base) {
@@ -877,7 +868,13 @@ async fn auto_fetch_phab(diffs: &[DiffResponse]) -> Option<Vec<ReviewNote>> {
     }
     let mut results = Vec::new();
     for (base, revisions) in hosts {
-        results.extend(fetch_phab_notes(&client.with_base_url(base), revisions, diffs).await);
+        // Each host gets its own token: ~/.arcrc is keyed by host.
+        let client = phabricator::phabricator_token(&base, configured_base_url)
+            .and_then(|token| PhabricatorClient::new(base.clone(), token));
+        match client {
+            Ok(client) => results.extend(fetch_phab_notes(&client, revisions, diffs).await),
+            Err(e) => eprintln!("warning: not loading Phabricator comments from {base}: {e:#}"),
+        }
     }
     results.sort_by_key(|(idx, _, _)| *idx);
     let mut notes = Vec::new();
@@ -1316,7 +1313,7 @@ async fn main() -> Result<()> {
     let targets = phabricator::resolve_phab_targets(&named_revisions, &phab_base_url, &messages);
     let publisher = if targets.iter().any(Option::is_some) {
         project_context.phabricator_available = true;
-        let publisher = phabricator::Publisher::new(targets, &diffs);
+        let publisher = phabricator::Publisher::new(targets, &diffs, &phab_base_url);
         project_context.phabricator_revisions = publisher.local_revisions();
         Some(Arc::new(publisher))
     } else {
@@ -1339,7 +1336,7 @@ async fn main() -> Result<()> {
         let named = load_phabricator_notes(&named_revisions, &phab_base_url, &diffs);
         let trailers = async {
             if named_revisions.len() < args.phab_revisions.len() || config_fetch {
-                auto_fetch_phab(&diffs).await
+                auto_fetch_phab(&diffs, &phab_base_url).await
             } else {
                 None
             }
