@@ -1,4 +1,4 @@
-import type { LaunchRequest } from './types/app';
+import type { AgentModels, LaunchRequest } from './types/app';
 import { el } from './dom';
 
 let fileFetchPending = 0;
@@ -88,4 +88,8 @@ export function launchAgent(request: LaunchRequest): Promise<{ launch: string }>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
   });
+}
+
+export function fetchAgentModels(): Promise<AgentModels> {
+  return fetchJSON('/api/agent/models');
 }

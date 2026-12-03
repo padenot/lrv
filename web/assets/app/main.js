@@ -802,6 +802,9 @@ function launchAgent(request) {
 		body: JSON.stringify(request)
 	});
 }
+function fetchAgentModels() {
+	return fetchJSON("/api/agent/models");
+}
 //#endregion
 //#region web/src/connect-agent-methods.ts
 const storageKey = "lrv.connect-agent";
@@ -832,34 +835,86 @@ var ConnectAgentMethods = class {
 		const form = $$1("#connect-agent-form");
 		const provider = $$1("#agent-provider");
 		const model = $$1("#agent-model");
+		const customModel = $$1("#agent-model-custom");
 		const effort = $$1("#agent-effort");
+		const customEffort = $$1("#agent-effort-custom");
+		let catalogs = {
+			claude: null,
+			codex: null
+		};
+		let catalogRequest;
 		const error = $$1("#agent-launch-error");
 		const submit = $$1("#agent-launch-submit");
 		try {
 			const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
 			if (saved) {
 				provider.value = saved.provider === "codex" ? "codex" : "claude";
-				model.value = typeof saved.model === "string" ? saved.model : "";
-				effort.value = typeof saved.effort === "string" ? saved.effort : "";
+				customModel.value = typeof saved.model === "string" ? saved.model : "";
+				customEffort.value = typeof saved.effort === "string" ? saved.effort : "";
 			}
 		} catch {}
 		const values = () => ({
 			provider: provider.value,
-			model: model.value.trim(),
-			effort: effort.value.trim()
+			model: (model.value === "__custom__" ? customModel.value : model.value).trim(),
+			effort: (effort.hidden ? customEffort.value : effort.value).trim()
 		});
+		const fillEfforts = (selected) => {
+			const catalog = catalogs[provider.value];
+			effort.hidden = catalog === null;
+			customEffort.hidden = catalog !== null;
+			customEffort.disabled = catalog !== null;
+			if (!catalog) {
+				customEffort.value = selected;
+				return;
+			}
+			const chosen = catalog.models.find((entry) => entry.id === model.value);
+			const efforts = chosen?.efforts ?? [...new Set(catalog.models.flatMap((entry) => entry.efforts))];
+			effort.replaceChildren(new Option("default", ""));
+			for (const value of efforts) effort.add(new Option(value + (value === chosen?.default_effort ? " (default)" : ""), value));
+			effort.value = efforts.includes(selected) ? selected : "";
+		};
+		const fillModels = (selected, selectedEffort) => {
+			const catalog = catalogs[provider.value];
+			model.replaceChildren(...catalog ? [new Option("default", "")] : []);
+			for (const entry of catalog?.models ?? []) model.add(new Option(entry.label, entry.id));
+			model.add(new Option("Custom…", "__custom__"));
+			const known = catalog?.models.some((entry) => entry.id === selected);
+			model.value = !catalog || selected && !known ? "__custom__" : selected;
+			customModel.value = known ? "" : selected;
+			customModel.hidden = model.value !== "__custom__";
+			customModel.disabled = customModel.hidden;
+			fillEfforts(selectedEffort);
+		};
+		fillModels(customModel.value, customEffort.value);
 		const save = () => {
 			try {
 				localStorage.setItem(storageKey, JSON.stringify(values()));
 			} catch {}
 		};
-		form.addEventListener("input", save);
+		provider.addEventListener("change", () => {
+			const previous = values();
+			fillModels(previous.model, previous.effort);
+		});
+		model.addEventListener("change", () => {
+			customModel.hidden = model.value !== "__custom__";
+			customModel.disabled = customModel.hidden;
+			fillEfforts(values().effort);
+		});
+		form.addEventListener("input", (event) => {
+			if (event.target !== model && event.target !== provider) save();
+		});
 		form.addEventListener("change", save);
 		const open = (message) => {
 			popover.hidden = false;
 			options.setAttribute("aria-expanded", "true");
 			error.textContent = message;
 			provider.focus();
+			catalogRequest ??= fetchAgentModels().then((result) => {
+				const current = values();
+				catalogs = result;
+				fillModels(current.model, current.effort);
+				save();
+			}).catch(() => {});
 		};
 		const close = () => {
 			popover.hidden = true;

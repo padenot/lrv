@@ -259,18 +259,29 @@
                 <option value="codex">codex</option>
               </select>
               <label for="agent-model">Model</label>
+              <select id="agent-model">
+                <option value="">default</option>
+                <option value="__custom__">Custom…</option>
+              </select>
               <input
-                id="agent-model"
+                id="agent-model-custom"
+                aria-label="Custom model"
                 maxlength="100"
                 pattern="[A-Za-z0-9._:\[\]\-]{0,100}"
-                placeholder="CLI default"
+                placeholder="Custom model"
+                hidden
               />
               <label for="agent-effort">Effort</label>
+              <select id="agent-effort">
+                <option value="">default</option>
+              </select>
               <input
-                id="agent-effort"
+                id="agent-effort-custom"
+                aria-label="Custom effort"
                 maxlength="100"
                 pattern="[A-Za-z0-9._:\[\]\-]{0,100}"
-                placeholder="CLI default"
+                placeholder="default"
+                hidden
               />
               <p id="agent-launch-error" role="alert"></p>
               <button id="agent-launch-submit" type="submit">Connect</button>

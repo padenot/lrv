@@ -814,6 +814,7 @@ pub fn create_router(state: AppState, enable_trace: bool) -> Router {
         )
         .route("/api/agent/events", get(agent_events))
         .route("/api/agent/launch", post(launch_agent))
+        .route("/api/agent/models", get(agent_models))
         .route("/api/discussions/{id}", delete(delete_discussion))
         .route(
             "/api/review-notes",
@@ -1633,6 +1634,13 @@ fn agent_authorized(state: &AppState, headers: &HeaderMap) -> bool {
 struct AgentEventsQuery {
     after: Option<u64>,
     timeout: Option<u64>,
+}
+
+async fn agent_models(State(state): State<AppState>) -> Response {
+    if state.context.is_public {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    Json(state.launcher.models().await).into_response()
 }
 
 async fn launch_agent(

@@ -2426,6 +2426,9 @@ body:not(.agent-attached) .discuss-hint {
   border: 1px solid var(--border-color);
   border-radius: 4px;
 }
+#agent-model-custom {
+  margin-top: -4px;
+}
 #agent-launch-error {
   color: var(--warning-color);
   overflow-wrap: anywhere;
