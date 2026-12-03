@@ -1,18 +1,16 @@
 import { test, expect } from '@playwright/test';
-import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { isolateConfig } from '../test-config';
-
-const binary = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
+import { startLrv, type LrvServer } from '../lrv-server';
 
 for (const stacked of [false, true]) {
   test(`host threads render together in ${stacked ? 'stacked' : 'Monaco'} view`, async ({
     page,
   }) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lrv-host-threads-'));
-    let child: ChildProcess | undefined;
+    let server: LrvServer | undefined;
     try {
       fs.writeFileSync(path.join(root, 'a.txt'), 'new\n');
       const diffPath = path.join(root, 'review.diff');
@@ -40,37 +38,10 @@ for (const stacked of [false, true]) {
         ]),
       );
       await isolateConfig(page);
-      child = spawn(binary, ['--file', diffPath, '--review-notes-file', notesPath, '--no-open'], {
+      server = await startLrv(['--file', diffPath, '--review-notes-file', notesPath], {
         cwd: root,
-        env: {
-          ...process.env,
-          XDG_CONFIG_HOME: path.join(root, 'config'),
-          LRV_SERVER_DIR: path.join(root, 'servers'),
-          LRV_COMMENT_DB: path.join(root, 'comments.db'),
-        },
       });
-      const server = child;
-      const url = await new Promise<string>((resolve, reject) => {
-        let output = '';
-        const timer = setTimeout(() => reject(new Error(`Startup timeout: ${output}`)), 15000);
-        server.stderr?.on('data', (data: Buffer) => {
-          output += data.toString();
-          const match = output.match(/http:\/\/127\.0\.0\.1:\d+/);
-          if (match) {
-            clearTimeout(timer);
-            resolve(match[0]);
-          }
-        });
-        server.on('error', (error) => {
-          clearTimeout(timer);
-          reject(error);
-        });
-        server.on('exit', (code) => {
-          clearTimeout(timer);
-          reject(new Error(`Server exited ${code}: ${output}`));
-        });
-      });
-      await page.goto(url);
+      await page.goto(server.url);
       await expect(page.locator('.monaco-diff-editor')).toBeVisible();
       if (stacked) {
         await page.evaluate(() => window.__APP!.showStackedView());
@@ -105,7 +76,7 @@ for (const stacked of [false, true]) {
       const comments = await page.evaluate(() => window.__APP!.commentManager.getComments());
       expect(comments).toMatchObject([{ body: 'Thread reply', in_reply_to: { id: 'answer' } }]);
     } finally {
-      child?.kill('SIGKILL');
+      await server?.stop();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

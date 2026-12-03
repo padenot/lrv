@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { isolateConfig } from '../test-config';
+import { startLrv, type LrvServer } from '../lrv-server';
 
 for (const stacked of [false, true]) {
   for (const side of ['old', 'new'] as const) {
@@ -12,7 +12,7 @@ for (const stacked of [false, true]) {
         page,
       }) => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lrv-context-'));
-        let server: ChildProcess | undefined;
+        let server: LrvServer | undefined;
         try {
           const original = Array.from({ length: 240 }, (_, i) => `context line ${i + 1}\n`);
           const modified = [...original];
@@ -51,36 +51,8 @@ for (const stacked of [false, true]) {
               ],
             }),
           );
-          const binary = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-          server = spawn(binary, ['--file', diff, '--no-open', '--port', '0'], {
-            cwd: root,
-            env: {
-              ...process.env,
-              XDG_CONFIG_HOME: path.join(root, 'config'),
-              LRV_SERVER_DIR: path.join(root, 'servers'),
-              LRV_COMMENT_DB: path.join(root, 'comments.db'),
-            },
-          });
-          const url = await new Promise<string>((resolve, reject) => {
-            let output = '';
-            const timer = setTimeout(
-              () => reject(new Error(`Server startup timeout: ${output}`)),
-              15000,
-            );
-            server!.stderr!.on('data', (data: Buffer) => {
-              output += data.toString();
-              const match = output.match(/http:\/\/127\.0\.0\.1:\d+/);
-              if (match) {
-                clearTimeout(timer);
-                resolve(match[0]);
-              }
-            });
-            server!.on('error', (error) => {
-              clearTimeout(timer);
-              reject(error);
-            });
-          });
-          await page.goto(url);
+          server = await startLrv(['--file', diff], { cwd: root });
+          await page.goto(server.url);
           await expect(page.locator('.monaco-diff-editor')).toBeVisible();
           if (stacked) {
             await page.evaluate(() => window.__APP!.showStackedView());
@@ -279,10 +251,7 @@ for (const stacked of [false, true]) {
             });
           }
         } finally {
-          server?.kill('SIGTERM');
-          if (server && server.exitCode === null) {
-            await new Promise<void>((resolve) => server!.once('exit', () => resolve()));
-          }
+          await server?.stop();
           fs.rmSync(root, { recursive: true, force: true });
         }
       });

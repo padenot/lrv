@@ -1,30 +1,23 @@
 import { test, expect } from '@playwright/test';
-import { spawn, execFile, execFileSync, type ChildProcess } from 'child_process';
+import { spawn, execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { isolateConfig } from '../test-config';
+import { LRV_BIN, lrvEnv, startLrv, type LrvServer } from '../lrv-server';
 
 const execFileAsync = promisify(execFile);
-const binary = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
 
 for (const stacked of [false, true]) {
   test(`live notes preserve replies in ${stacked ? 'stacked' : 'Monaco'} view`, async ({
     page,
   }) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lrv-live-notes-'));
-    const serverDir = path.join(root, 'servers');
     const notesPath = path.join(root, 'notes.json');
     const diffPath = path.join(root, 'review.diff');
-    const env = {
-      ...process.env,
-      LRV_SERVER_DIR: serverDir,
-      LRV_COMMENT_DB: path.join(root, 'comments.db'),
-      LRV_AGENT_LEASE_SECS: '1',
-      XDG_CONFIG_HOME: path.join(root, 'config'),
-    };
-    let child: ChildProcess | null = null;
+    const env = lrvEnv(root, { LRV_AGENT_LEASE_SECS: '1' });
+    let server: LrvServer | undefined;
     try {
       execFileSync('git', ['init', '-q', root]);
       fs.writeFileSync(path.join(root, 'a.txt'), 'new\n');
@@ -33,35 +26,8 @@ for (const stacked of [false, true]) {
         'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n',
       );
       await isolateConfig(page);
-      child = spawn(binary, ['--file', diffPath, '--no-open'], { cwd: root, env });
-      const server = child;
-      let stdout = '';
-      server.stdout?.on('data', (data: Buffer) => {
-        stdout += data.toString();
-      });
-      const url = await new Promise<string>((resolve, reject) => {
-        let output = '';
-        const timer = setTimeout(
-          () => reject(new Error(`Server startup timeout: ${output}`)),
-          15000,
-        );
-        server.stderr?.on('data', (data: Buffer) => {
-          output += data.toString();
-          const match = output.match(/http:\/\/127\.0\.0\.1:\d+/);
-          if (match) {
-            clearTimeout(timer);
-            resolve(match[0]);
-          }
-        });
-        server.on('error', (error) => {
-          clearTimeout(timer);
-          reject(error);
-        });
-        server.on('exit', (code) => {
-          clearTimeout(timer);
-          reject(new Error(`Server exited ${code}: ${output}`));
-        });
-      });
+      server = await startLrv(['--file', diffPath], { cwd: root, env });
+      const url = server.url;
       await page.goto(url);
       await expect(page.locator('.monaco-diff-editor')).toBeVisible();
       if (stacked) {
@@ -70,14 +36,14 @@ for (const stacked of [false, true]) {
       const add = async (notes: object[], stdin = false) => {
         fs.writeFileSync(notesPath, JSON.stringify(notes));
         if (!stdin) {
-          const result = await execFileAsync(binary, ['--add-notes', notesPath], {
+          const result = await execFileAsync(LRV_BIN, ['--add-notes', notesPath], {
             cwd: root,
             env,
           });
           return JSON.parse(result.stdout);
         }
         return new Promise((resolve, reject) => {
-          const command = spawn(binary, ['--add-notes', '-'], { cwd: root, env });
+          const command = spawn(LRV_BIN, ['--add-notes', '-'], { cwd: root, env });
           let output = '';
           let error = '';
           command.stdout.on('data', (data: Buffer) => {
@@ -119,14 +85,12 @@ for (const stacked of [false, true]) {
       expect(await add([first, second])).toEqual({ added: 0, skipped: 2 });
       await expect(page.locator('.review-note button', { hasText: 'Undo' })).toHaveCount(1);
       await expect(page.getByText(first.body, { exact: true })).toHaveCount(1);
-      child.kill('SIGINT');
-      await expect.poll(() => child?.exitCode).toBe(130);
-      expect(stdout).toBe('');
-      await expect.poll(() => fs.readdirSync(serverDir).length).toBe(0);
+      server.child.kill('SIGINT');
+      await expect.poll(() => server!.child.exitCode).toBe(130);
+      expect(server.stdout()).toBe('');
+      await expect.poll(() => fs.readdirSync(env.LRV_SERVER_DIR).length).toBe(0);
     } finally {
-      if (child && child.exitCode === null) {
-        child.kill('SIGKILL');
-      }
+      await server?.stop();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

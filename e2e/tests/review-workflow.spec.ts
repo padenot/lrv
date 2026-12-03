@@ -1,129 +1,42 @@
 import { commentDraftCount } from '../comment-draft-helpers';
 import { test, expect, Page } from '@playwright/test';
 import { isolateConfig } from '../test-config';
-import { spawn, ChildProcess } from 'child_process';
+import { gitDiff, LRV_BIN, lrvEnv, startLrv, type LrvServer } from '../lrv-server';
 import { promisify } from 'util';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 test.beforeEach(async ({ page }) => isolateConfig(page));
 
-let serverProcess: ChildProcess | null = null;
-let serverUrl: string | null = null;
+let server: LrvServer | null = null;
 let testRepoPath: string | null = null;
 let serverLogPath: string | null = null;
 const IS_BENCH = !!process.env.LRV_BENCH_DIFF;
 
 /**
- * Start the lrv server with a test diff
+ * Start lrv on the test repo's `git diff HEAD`, or on `LRV_BENCH_DIFF` when benchmarking.
  */
-async function startServer(port: number = 0, options?: { title?: string }): Promise<void> {
-  if (!testRepoPath) {
-    throw new Error('Test repo not initialized');
-  }
-
-  return new Promise((resolve, reject) => {
-    // Run cargo from the main repo, but execute git diff from the test repo
-    const cargoPath = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-    const extraFlags = options?.title ? ` --title \"${options.title}\"` : '';
-    const benchDiff = process.env.LRV_BENCH_DIFF;
-    const cmd = benchDiff
-      ? `cd "${testRepoPath}" && cat "${benchDiff}" | "${cargoPath}" --port ${port} --no-open${extraFlags}`
-      : `cd "${testRepoPath}" && git diff HEAD | "${cargoPath}" --port ${port} --no-open${extraFlags}`;
-
-    // Reset state for new instance
-    serverUrl = null;
-    const resultsDir = path.resolve(__dirname, '../test-results');
-    try {
-      fs.mkdirSync(resultsDir, { recursive: true });
-    } catch {}
-    serverLogPath = path.join(resultsDir, `server-${Date.now()}.log`);
-
-    serverProcess = spawn('bash', ['-c', cmd], {
-      stdio: ['inherit', 'pipe', 'pipe'],
-      detached: true,
-      env: {
-        ...process.env,
-        XDG_CONFIG_HOME: path.join(testRepoPath, '.config'),
-        LRV_COMMENT_DB: path.join(testRepoPath, '.config', 'lrv-comments.db'),
-      },
-    });
-
-    let output = '';
-    let errorOutput = '';
-
-    const appendLog = (chunk: string) => {
-      try {
-        if (serverLogPath) {
-          fs.appendFileSync(serverLogPath, chunk);
-        }
-      } catch {}
-    };
-
-    let settled = false;
-    let startupTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const checkForReady = (data: Buffer) => {
-      const text = data.toString();
-      output += text;
-      appendLog(text);
-      // Capture first URL; its presence means the server is ready
-      const urlMatch = output.match(/http:\/\/[^\s]+:\d+/);
-      if (urlMatch && !serverUrl && !settled) {
-        settled = true;
-        serverUrl = urlMatch[0];
-        if (startupTimer) {
-          clearTimeout(startupTimer);
-        }
-        setTimeout(resolve, 500);
-      }
-    };
-
-    serverProcess.stdout?.on('data', checkForReady);
-    serverProcess.stderr?.on('data', (data: Buffer) => {
-      const text = data.toString();
-      errorOutput += text;
-      appendLog(text);
-      checkForReady(Buffer.from(text));
-    });
-
-    serverProcess.on('error', (error) => {
-      if (!settled) {
-        settled = true;
-        if (startupTimer) {
-          clearTimeout(startupTimer);
-        }
-        reject(error);
-      }
-    });
-
-    serverProcess.on('exit', (code) => {
-      if (code !== 0 && code !== null && !settled) {
-        settled = true;
-        if (startupTimer) {
-          clearTimeout(startupTimer);
-        }
-        reject(new Error(`Server exited with code ${code}. Error: ${errorOutput}`));
-      }
-    });
-
-    // Timeout if server doesn't start
-    startupTimer = setTimeout(() => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      reject(new Error(`Server startup timeout. Output: ${output}. Error: ${errorOutput}`));
-    }, 10000);
+async function startServer(options?: { title?: string }): Promise<void> {
+  const repo = testRepoPath!;
+  const benchDiff = process.env.LRV_BENCH_DIFF;
+  const resultsDir = path.resolve(__dirname, '../test-results');
+  fs.mkdirSync(resultsDir, { recursive: true });
+  serverLogPath = path.join(resultsDir, `server-${Date.now()}.log`);
+  server = await startLrv(options?.title ? ['--title', options.title] : [], {
+    cwd: repo,
+    env: lrvEnv(path.join(repo, '.config')),
+    stdin: benchDiff ? fs.readFileSync(benchDiff, 'utf8') : gitDiff(repo),
+    log: serverLogPath,
   });
 }
 
 async function openApp(page: Page, options: { requireEditor?: boolean } = {}) {
-  const url = (serverUrl ?? 'http://localhost:9999') + '/';
+  const url = server!.url + '/';
   const requireEditor = options.requireEditor ?? true;
   await page.goto(url);
   // AMD loader present
@@ -207,14 +120,12 @@ async function addStackedComment(page: Page, body: string) {
 }
 
 async function recoverStoredComments(): Promise<Array<{ body: string }>> {
-  const lrvBin = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-  const dbPath = path.join(testRepoPath!, '.config', 'lrv-comments.db');
   // `--recover` exits 1 until the first comment has been synced; report that
   // as "nothing stored yet" so callers can poll instead of failing outright.
   let stdout: string;
   try {
-    ({ stdout } = await execAsync(`"${lrvBin}" --recover`, {
-      env: { ...process.env, LRV_COMMENT_DB: dbPath },
+    ({ stdout } = await execFileAsync(LRV_BIN, ['--recover'], {
+      env: lrvEnv(path.join(testRepoPath!, '.config')),
     }));
   } catch {
     return [];
@@ -222,57 +133,9 @@ async function recoverStoredComments(): Promise<Array<{ body: string }>> {
   return (JSON.parse(stdout) as { comments: Array<{ body: string }> }).comments;
 }
 
-/**
- * Stop the server and capture output
- */
-async function stopServer(): Promise<string> {
-  return new Promise((resolve) => {
-    // Capture the process: tests restart the server right after stopping it, so the fallback
-    // timer must not kill whatever `serverProcess` points to by then.
-    const p = serverProcess;
-    if (!p) {
-      resolve('');
-      return;
-    }
-    serverProcess = null;
-
-    let output = '';
-
-    p.stdout?.on('data', (data) => {
-      const text = data.toString();
-      output += text;
-      try {
-        if (serverLogPath) {
-          fs.appendFileSync(serverLogPath, text);
-        }
-      } catch {}
-    });
-
-    const timer = setTimeout(() => {
-      try {
-        if (p.pid) {
-          process.kill(-p.pid, 'SIGKILL');
-        }
-      } catch {
-        // Ignore
-      }
-      resolve(output);
-    }, 2000);
-
-    p.on('close', () => {
-      clearTimeout(timer);
-      resolve(output);
-    });
-
-    // Kill the entire process group to ensure child processes are killed
-    if (p.pid) {
-      try {
-        process.kill(-p.pid, 'SIGTERM');
-      } catch {
-        // Process might already be dead
-      }
-    }
-  });
+async function stopServer(): Promise<void> {
+  await server?.stop();
+  server = null;
 }
 
 test.describe('Review Workflow E2E', () => {
@@ -288,7 +151,7 @@ test.describe('Review Workflow E2E', () => {
     const setupScript = path.resolve(__dirname, '../setup-test-repo.sh');
     await execAsync(`"${setupScript}" "${testRepoPath}"`);
 
-    await startServer(0);
+    await startServer();
     if (serverLogPath) {
       console.info(`[e2e] Server log at: ${serverLogPath}`);
     }
@@ -296,9 +159,6 @@ test.describe('Review Workflow E2E', () => {
 
   test.afterEach(async () => {
     await stopServer();
-
-    // Wait for port to be fully released
-    await new Promise((resolve) => setTimeout(resolve, 2000));
 
     // Clean up test repository
     if (testRepoPath) {
@@ -1359,7 +1219,7 @@ test.describe('Review Workflow E2E', () => {
 
   test('preloader hides once the stacked view renders at startup', async ({ page }) => {
     await isolateConfig(page, { stacked_view: true });
-    await page.goto((serverUrl ?? 'http://localhost:9999') + '/');
+    await page.goto(server!.url + '/');
     await page.locator('.stacked-code-view diffs-container').first().waitFor({ timeout: 10000 });
     // The preloader falls back to hiding after 5 s, so this must beat it.
     await expect(page.locator('#preloader-overlay')).toHaveCount(0, { timeout: 2000 });
@@ -1929,7 +1789,7 @@ test.describe('Review Workflow E2E', () => {
   test('should display provided title in header', async ({ page }) => {
     // Restart server with a custom title
     await stopServer();
-    await startServer(0, { title: 'E2E Review Title' });
+    await startServer({ title: 'E2E Review Title' });
 
     await openApp(page);
 

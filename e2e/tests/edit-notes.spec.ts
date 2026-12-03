@@ -1,24 +1,18 @@
 import { test, expect } from '@playwright/test';
-import { spawn, execFileSync, type ChildProcess } from 'child_process';
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { isolateConfig } from '../test-config';
-
-const binary = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
+import { LRV_BIN, lrvEnv, startLrv, type LrvServer } from '../lrv-server';
 
 for (const stacked of [false, true]) {
   test(`edited acceptance survives restore, recovery and Finish in ${stacked ? 'stacked' : 'Monaco'} view`, async ({
     page,
   }) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lrv-edit-notes-'));
-    const env = {
-      ...process.env,
-      LRV_SERVER_DIR: path.join(root, 'servers'),
-      LRV_COMMENT_DB: path.join(root, 'comments.db'),
-      XDG_CONFIG_HOME: path.join(root, 'config'),
-    };
-    let child: ChildProcess | undefined;
+    const env = lrvEnv(root);
+    let server: LrvServer | undefined;
     try {
       fs.writeFileSync(path.join(root, 'a.txt'), 'new\n');
       fs.writeFileSync(
@@ -39,38 +33,12 @@ for (const stacked of [false, true]) {
           },
         ]),
       );
-      child = spawn(
-        binary,
-        ['--file', 'review.diff', '--review-notes-file', 'notes.json', '--no-open', '--port', '0'],
-        { cwd: root, env },
-      );
-      const server = child;
-      let stdout = '';
-      server.stdout!.on('data', (data: Buffer) => {
-        stdout += data.toString();
-      });
-      const url = await new Promise<string>((resolve, reject) => {
-        let output = '';
-        const timer = setTimeout(() => reject(new Error(`Startup timeout: ${output}`)), 15000);
-        server.stderr!.on('data', (data: Buffer) => {
-          output += data.toString();
-          const match = output.match(/http:\/\/127\.0\.0\.1:\d+/);
-          if (match) {
-            clearTimeout(timer);
-            resolve(match[0]);
-          }
-        });
-        server.on('error', (error) => {
-          clearTimeout(timer);
-          reject(error);
-        });
-        server.on('exit', (code) => {
-          clearTimeout(timer);
-          reject(new Error(`Server exited ${code}: ${output}`));
-        });
+      server = await startLrv(['--file', 'review.diff', '--review-notes-file', 'notes.json'], {
+        cwd: root,
+        env,
       });
       await isolateConfig(page);
-      await page.goto(url);
+      await page.goto(server.url);
       await expect(page.locator('.monaco-diff-editor')).toBeVisible();
       if (stacked) {
         await page.evaluate(() => window.__APP!.showStackedView());
@@ -128,23 +96,21 @@ for (const stacked of [false, true]) {
       // Exercise the actual recovery CLI while the session remains unfinished.
       await expect
         .poll(() => {
-          const result = execFileSync(binary, ['--recover'], { cwd: root, env, encoding: 'utf8' });
+          const result = execFileSync(LRV_BIN, ['--recover'], { cwd: root, env, encoding: 'utf8' });
           return JSON.parse(result).comments?.[0]?.in_reply_to?.body;
         })
         .toBe('Edited finding for Finish');
       await page.locator('#submit-review').click();
       await page.locator('.confirm-submit-btn').click();
-      await expect.poll(() => server.exitCode).toBe(0);
-      const result = JSON.parse(stdout);
+      await expect.poll(() => server!.child.exitCode).toBe(0);
+      const result = JSON.parse(server.stdout());
       expect(result.comments).toHaveLength(1);
       expect(result.comments[0]).toMatchObject({
         body: '',
         in_reply_to: { id: 'agent', body: 'Edited finding for Finish' },
       });
     } finally {
-      if (child && child.exitCode === null) {
-        child.kill('SIGKILL');
-      }
+      await server?.stop();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

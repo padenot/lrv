@@ -1,136 +1,46 @@
 import { test, expect, Page, Route } from '@playwright/test';
-import { spawn, ChildProcess } from 'child_process';
 import { promisify } from 'util';
 import { exec } from 'child_process';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { isolateConfig } from '../test-config';
+import { lrvEnv, startLrv, type LrvServer } from '../lrv-server';
 
 const execAsync = promisify(exec);
 
 test.beforeEach(async ({ page }) => isolateConfig(page));
 
-let serverProcess: ChildProcess | null = null;
-let serverUrl: string | null = null;
+let server: LrvServer | null = null;
 let testRepoPath: string | null = null;
-let serverLogPath: string | null = null;
 
 /// `range: null` starts a plain (non-series) review whose input comes from `extraArgs`.
 async function startSeriesServer(
-  port: number = 0,
   range: string | null = 'HEAD~2..HEAD',
-  extraArgs: string = '',
+  extraArgs: string[] = [],
   extraEnv: Record<string, string> = {},
 ): Promise<void> {
-  if (!testRepoPath) {
-    throw new Error('Test repo not initialized');
-  }
-
-  return new Promise((resolve, reject) => {
-    const cargoPath = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-    const series = range === null ? '' : `--series "${range}"`;
-    const cmd = `cd "${testRepoPath}" && "${cargoPath}" ${series} --port ${port} --no-open ${extraArgs}`;
-
-    serverUrl = null;
-    const resultsDir = path.resolve(__dirname, '../test-results');
-    try {
-      fs.mkdirSync(resultsDir, { recursive: true });
-    } catch {}
-    serverLogPath = path.join(resultsDir, `series-server-${Date.now()}.log`);
-
-    serverProcess = spawn('bash', ['-c', cmd], {
-      stdio: ['inherit', 'pipe', 'pipe'],
-      detached: true,
-      env: {
-        ...process.env,
-        ...extraEnv,
-        XDG_CONFIG_HOME: path.join(testRepoPath, '.config'),
-        LRV_COMMENT_DB: path.join(testRepoPath, '.config', 'lrv-comments.db'),
-      },
-    });
-
-    let output = '';
-    let errorOutput = '';
-
-    const appendLog = (chunk: string) => {
-      try {
-        if (serverLogPath) {
-          fs.appendFileSync(serverLogPath, chunk);
-        }
-      } catch {}
-    };
-
-    let settled = false;
-    const startupTimer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        reject(new Error(`Server startup timeout. Output: ${output}. Error: ${errorOutput}`));
-      }
-    }, 15000);
-
-    const checkForReady = (data: Buffer) => {
-      const text = data.toString();
-      output += text;
-      appendLog(text);
-      const urlMatch = output.match(/http:\/\/[^\s]+:\d+/);
-      if (urlMatch && !serverUrl && !settled) {
-        serverUrl = urlMatch[0];
-        settled = true;
-        clearTimeout(startupTimer);
-        setTimeout(resolve, 500);
-      }
-    };
-
-    serverProcess.stdout?.on('data', checkForReady);
-    serverProcess.stderr?.on('data', (data: Buffer) => {
-      const text = data.toString();
-      errorOutput += text;
-      appendLog(text);
-      checkForReady(Buffer.from(text));
-    });
-    serverProcess.on('error', reject);
-    serverProcess.on('exit', (code) => {
-      if (code !== 0 && code !== null && !settled) {
-        settled = true;
-        clearTimeout(startupTimer);
-        reject(new Error(`Server exited with code ${code}. Error: ${errorOutput}`));
-      }
-    });
+  const repo = testRepoPath!;
+  server = await startLrv([...(range === null ? [] : ['--series', range]), ...extraArgs], {
+    cwd: repo,
+    env: lrvEnv(path.join(repo, '.config'), extraEnv),
+    log: seriesLog('series-server'),
   });
 }
 
 async function stopServer(): Promise<void> {
-  return new Promise((resolve) => {
-    // Capture the process so the fallback timer can't kill a server started after this one.
-    const p = serverProcess;
-    if (!p) {
-      resolve();
-      return;
-    }
-    serverProcess = null;
-    const timer = setTimeout(() => {
-      try {
-        if (p.pid) {
-          process.kill(-p.pid, 'SIGKILL');
-        }
-      } catch {}
-      resolve();
-    }, 2000);
-    p.on('close', () => {
-      clearTimeout(timer);
-      resolve();
-    });
-    if (p.pid) {
-      try {
-        process.kill(-p.pid, 'SIGTERM');
-      } catch {}
-    }
-  });
+  await server?.stop();
+  server = null;
+}
+
+function seriesLog(name: string): string {
+  const resultsDir = path.resolve(__dirname, '../test-results');
+  fs.mkdirSync(resultsDir, { recursive: true });
+  return path.join(resultsDir, `${name}-${Date.now()}.log`);
 }
 
 async function openApp(page: Page) {
-  const url = (serverUrl ?? 'http://localhost:9999') + '/';
+  const url = server!.url + '/';
   await page.goto(url);
   await page.waitForFunction(() => (window as any).require !== undefined, { timeout: 10000 });
   await page.locator('#file-list').waitFor({ state: 'attached', timeout: 10000 });
@@ -214,12 +124,11 @@ test.describe('Series mode E2E', () => {
     const suffix = `${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e9)}`;
     testRepoPath = path.join(os.tmpdir(), `lrv-series-test-${suffix}`);
     await makeSeriesRepo(testRepoPath);
-    await startSeriesServer(0, 'HEAD~2..HEAD');
+    await startSeriesServer('HEAD~2..HEAD');
   });
 
   test.afterAll(async () => {
     await stopServer();
-    await new Promise((r) => setTimeout(r, 2000));
     if (testRepoPath) {
       await execAsync(`rm -rf "${testRepoPath}"`);
       testRepoPath = null;
@@ -504,7 +413,7 @@ test.describe('Series mode E2E', () => {
     await openApp(page);
     await expect(page.locator('#commit-bar')).toBeVisible();
     await expect(page.locator('#commit-bar-title')).toHaveText('Add beta');
-    const commits = await page.request.get(`${serverUrl}/api/series`).then((r) => r.json());
+    const commits = await page.request.get(`${server!.url}/api/series`).then((r) => r.json());
     await expect(page.locator('#commit-bar-hash')).toHaveText(
       commits.commits[0].commit_hash.slice(0, 8),
     );
@@ -538,7 +447,7 @@ test.describe('Series mode E2E', () => {
     expect(await overviewRow.evaluate((button) => getComputedStyle(button).alignItems)).toBe(
       'center',
     );
-    const commits = await page.request.get(`${serverUrl}/api/series`).then((r) => r.json());
+    const commits = await page.request.get(`${server!.url}/api/series`).then((r) => r.json());
     await overviewRow.click();
     await expect(page.locator('.commit-view .commit-message-card')).toHaveCount(0);
     await expect(page.locator('.commit-view-hash')).toHaveText(commits.commits[0].commit_hash);
@@ -1158,10 +1067,9 @@ test.describe('Series mode E2E', () => {
 test.describe('Series: first commit has no file changes', () => {
   test.describe.configure({ mode: 'serial' });
 
-  // Own isolated server state — does not touch module-level serverProcess/testRepoPath
+  // Own isolated server state — does not touch module-level server/testRepoPath
   let repoDir: string | null = null;
-  let proc: import('child_process').ChildProcess | null = null;
-  let localUrl: string | null = null;
+  let local: LrvServer | null = null;
 
   test.beforeAll(async () => {
     const suffix = `${Date.now()}-${process.pid}`;
@@ -1179,69 +1087,26 @@ test.describe('Series: first commit has no file changes', () => {
       echo "hello" > hello.txt && git add hello.txt && git commit -m "Add hello.txt"
     `);
 
-    const cargoPath = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-    const cmd = `cd "${repoDir}" && "${cargoPath}" --series "HEAD~2..HEAD" --port 0 --no-open`;
-    await new Promise<void>((resolve, reject) => {
-      proc = spawn('bash', ['-c', cmd], {
-        stdio: ['inherit', 'pipe', 'pipe'],
-        detached: true,
-        env: {
-          ...process.env,
-          XDG_CONFIG_HOME: path.join(repoDir!, '.config'),
-          LRV_COMMENT_DB: path.join(repoDir!, '.config', 'lrv-comments.db'),
-        },
-      });
-      let settled = false;
-      let output = '';
-      const startupTimer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error('startup timeout'));
-        }
-      }, 15000);
-      const check = (buf: Buffer) => {
-        const text = buf.toString();
-        output += text;
-        const m = output.match(/http:\/\/[^\s]+:\d+/);
-        if (m && !localUrl && !settled) {
-          localUrl = m[0];
-          settled = true;
-          clearTimeout(startupTimer);
-          setTimeout(resolve, 500);
-        }
-      };
-      proc!.stdout?.on('data', check);
-      proc!.stderr?.on('data', check);
-      proc!.on('error', (error) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(startupTimer);
-          reject(error);
-        }
-      });
+    local = await startLrv(['--series', 'HEAD~2..HEAD'], {
+      cwd: repoDir,
+      env: lrvEnv(path.join(repoDir, '.config')),
     });
   });
 
   test.afterAll(async () => {
-    if (proc?.pid) {
-      try {
-        process.kill(-proc.pid, 'SIGTERM');
-      } catch {}
-    }
-    await new Promise((r) => setTimeout(r, 1500));
+    await local?.stop();
     if (repoDir) {
       await execAsync(`rm -rf "${repoDir}"`);
       repoDir = null;
     }
-    proc = null;
-    localUrl = null;
+    local = null;
   });
 
   test('no crash when first commit has no changed files', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e)));
 
-    await page.goto((localUrl ?? 'http://localhost:9999') + '/');
+    await page.goto(local!.url + '/');
     await page.waitForFunction(() => (window as any).require !== undefined, { timeout: 10000 });
     await page.locator('#commit-strip').waitFor({ state: 'visible', timeout: 10000 });
 
@@ -1256,10 +1121,9 @@ test.describe('Series: first commit has no file changes', () => {
 test.describe('Series: stacked-mode comments stay scoped to their own commit', () => {
   test.describe.configure({ mode: 'serial' });
 
-  // Own isolated server state — does not touch module-level serverProcess/testRepoPath
+  // Own isolated server state — does not touch module-level server/testRepoPath
   let repoDir: string | null = null;
-  let proc: import('child_process').ChildProcess | null = null;
-  let localUrl: string | null = null;
+  let local: LrvServer | null = null;
 
   test.beforeAll(async () => {
     const suffix = `${Date.now()}-${process.pid}`;
@@ -1280,66 +1144,23 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
       git add shared.txt && git commit -m "Second patch touches line2 again"
     `);
 
-    const cargoPath = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-    const cmd = `cd "${repoDir}" && "${cargoPath}" --series "HEAD~2..HEAD" --port 0 --no-open`;
-    await new Promise<void>((resolve, reject) => {
-      proc = spawn('bash', ['-c', cmd], {
-        stdio: ['inherit', 'pipe', 'pipe'],
-        detached: true,
-        env: {
-          ...process.env,
-          XDG_CONFIG_HOME: path.join(repoDir!, '.config'),
-          LRV_COMMENT_DB: path.join(repoDir!, '.config', 'lrv-comments.db'),
-        },
-      });
-      let settled = false;
-      let output = '';
-      const startupTimer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error('startup timeout'));
-        }
-      }, 15000);
-      const check = (buf: Buffer) => {
-        const text = buf.toString();
-        output += text;
-        const m = output.match(/http:\/\/[^\s]+:\d+/);
-        if (m && !localUrl && !settled) {
-          localUrl = m[0];
-          settled = true;
-          clearTimeout(startupTimer);
-          setTimeout(resolve, 500);
-        }
-      };
-      proc!.stdout?.on('data', check);
-      proc!.stderr?.on('data', check);
-      proc!.on('error', (error) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(startupTimer);
-          reject(error);
-        }
-      });
+    local = await startLrv(['--series', 'HEAD~2..HEAD'], {
+      cwd: repoDir,
+      env: lrvEnv(path.join(repoDir, '.config')),
     });
   });
 
   test.afterAll(async () => {
-    if (proc?.pid) {
-      try {
-        process.kill(-proc.pid, 'SIGTERM');
-      } catch {}
-    }
-    await new Promise((r) => setTimeout(r, 1500));
+    await local?.stop();
     if (repoDir) {
       await execAsync(`rm -rf "${repoDir}"`);
       repoDir = null;
     }
-    proc = null;
-    localUrl = null;
+    local = null;
   });
 
   async function openSharedSeries(page: Page) {
-    await page.goto(localUrl!);
+    await page.goto(local!.url);
     await page.waitForFunction(() => (window as any).__APP?.files?.length > 0);
     await page.waitForFunction(() => (window as any).monaco?.editor !== undefined);
     await page.evaluate(async () => {
@@ -1516,7 +1337,7 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
   test('a comment on one commit does not leak onto another commit touching the same file/line', async ({
     page,
   }) => {
-    await page.goto((localUrl ?? 'http://localhost:9999') + '/');
+    await page.goto(local!.url + '/');
     await page.waitForFunction(() => (window as any).require !== undefined, { timeout: 10000 });
     await page.locator('#commit-strip').waitFor({ state: 'visible', timeout: 10000 });
 
@@ -1566,93 +1387,35 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
 test.describe('Series: overall feedback is series-wide, not attached to a single commit', () => {
   test.describe.configure({ mode: 'serial' });
 
-  // Own isolated server state — does not touch module-level serverProcess/testRepoPath
+  // Own isolated server state — does not touch module-level server/testRepoPath
   let repoDir: string | null = null;
-  let proc: import('child_process').ChildProcess | null = null;
-  let localUrl: string | null = null;
-  let logPath: string | null = null;
+  let local: LrvServer | null = null;
 
   test.beforeAll(async () => {
     const suffix = `${Date.now()}-${process.pid}`;
     repoDir = path.join(os.tmpdir(), `lrv-overall-comment-${suffix}`);
     await makeSeriesRepo(repoDir);
 
-    const cargoPath = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-    const cmd = `cd "${repoDir}" && "${cargoPath}" --series "HEAD~2..HEAD" --port 0 --no-open`;
-    const resultsDir = path.resolve(__dirname, '../test-results');
-    try {
-      fs.mkdirSync(resultsDir, { recursive: true });
-    } catch {}
-    logPath = path.join(resultsDir, `series-overall-comment-${Date.now()}.log`);
-
-    await new Promise<void>((resolve, reject) => {
-      proc = spawn('bash', ['-c', cmd], {
-        stdio: ['inherit', 'pipe', 'pipe'],
-        detached: true,
-        env: {
-          ...process.env,
-          XDG_CONFIG_HOME: path.join(repoDir!, '.config'),
-          LRV_COMMENT_DB: path.join(repoDir!, '.config', 'lrv-comments.db'),
-        },
-      });
-      let settled = false;
-      let output = '';
-      const appendLog = (chunk: string) => {
-        try {
-          if (logPath) {
-            fs.appendFileSync(logPath, chunk);
-          }
-        } catch {}
-      };
-      const startupTimer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error('startup timeout'));
-        }
-      }, 15000);
-      const check = (buf: Buffer) => {
-        const text = buf.toString();
-        output += text;
-        appendLog(text);
-        const m = output.match(/http:\/\/[^\s]+:\d+/);
-        if (m && !localUrl && !settled) {
-          localUrl = m[0];
-          settled = true;
-          clearTimeout(startupTimer);
-          setTimeout(resolve, 500);
-        }
-      };
-      proc!.stdout?.on('data', check);
-      proc!.stderr?.on('data', check);
-      proc!.on('error', (error) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(startupTimer);
-          reject(error);
-        }
-      });
+    local = await startLrv(['--series', 'HEAD~2..HEAD'], {
+      cwd: repoDir,
+      env: lrvEnv(path.join(repoDir, '.config')),
+      log: seriesLog('series-overall-comment'),
     });
   });
 
   test.afterAll(async () => {
-    if (proc?.pid) {
-      try {
-        process.kill(-proc.pid, 'SIGTERM');
-      } catch {}
-    }
-    await new Promise((r) => setTimeout(r, 1500));
+    await local?.stop();
     if (repoDir) {
       await execAsync(`rm -rf "${repoDir}"`);
       repoDir = null;
     }
-    proc = null;
-    localUrl = null;
+    local = null;
   });
 
   test('submitting overall feedback produces a top-level overall_comment, not a per-commit comment', async ({
     page,
   }) => {
-    await page.goto((localUrl ?? 'http://localhost:9999') + '/');
+    await page.goto(local!.url + '/');
     await page.waitForFunction(() => (window as any).require !== undefined, { timeout: 10000 });
     await page.locator('#commit-strip').waitFor({ state: 'visible', timeout: 10000 });
 
@@ -1664,19 +1427,8 @@ test.describe('Series: overall feedback is series-wide, not attached to a single
 
     // Wait for the server process (which prints its JSON result to stdout on
     // shutdown) to exit, then inspect what it actually printed.
-    await new Promise<void>((resolve) => {
-      if (!proc || proc.exitCode !== null) {
-        resolve();
-        return;
-      }
-      proc.once('exit', () => resolve());
-      setTimeout(resolve, 5000);
-    });
-
-    const log = logPath ? fs.readFileSync(logPath, 'utf-8') : '';
-    const jsonStart = log.lastIndexOf('{\n  "status"');
-    expect(jsonStart, `expected JSON output in log:\n${log}`).toBeGreaterThanOrEqual(0);
-    const result = JSON.parse(log.slice(jsonStart));
+    await expect.poll(() => local!.child.exitCode, { timeout: 5000 }).toBe(0);
+    const result = JSON.parse(local!.stdout());
 
     expect(result.overall_comment).toBe('Looks good across the whole series');
     expect(Array.isArray(result.commits)).toBe(true);
@@ -1699,12 +1451,11 @@ test.describe('Commit-message notes in a one-commit series', () => {
         { file: '(commit)', line: 1, side: 'new', body: 'overall note', read_only: true },
       ]),
     );
-    await startSeriesServer(0, 'HEAD~1..HEAD', `--review-notes-file "${notesPath}"`);
+    await startSeriesServer('HEAD~1..HEAD', ['--review-notes-file', notesPath]);
   });
 
   test.afterAll(async () => {
     await stopServer();
-    await new Promise((r) => setTimeout(r, 2000));
     if (testRepoPath) {
       await execAsync(`rm -rf "${testRepoPath}"`);
       testRepoPath = null;
@@ -1746,12 +1497,11 @@ for (const { input, commits } of [
       const suffix = `${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e9)}`;
       testRepoPath = path.join(os.tmpdir(), `lrv-single-strip-${suffix}`);
       await makeSeriesRepo(testRepoPath);
-      await startSeriesServer(0, null, `--cmd "${input}"`);
+      await startSeriesServer(null, ['--cmd', input]);
     });
 
     test.afterAll(async () => {
       await stopServer();
-      await new Promise((r) => setTimeout(r, 2000));
       if (testRepoPath) {
         await execAsync(`rm -rf "${testRepoPath}"`);
         testRepoPath = null;
@@ -1818,12 +1568,11 @@ esac
 `,
       { mode: 0o755 },
     );
-    await startSeriesServer(0, 'HEAD~4..HEAD', '--github-pr', { LRV_GH_BIN: fakeGh });
+    await startSeriesServer('HEAD~4..HEAD', ['--github-pr'], { LRV_GH_BIN: fakeGh });
   });
 
   test.afterAll(async () => {
     await stopServer();
-    await new Promise((r) => setTimeout(r, 2000));
     if (testRepoPath) {
       await execAsync(`rm -rf "${testRepoPath}"`);
       testRepoPath = null;
