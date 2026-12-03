@@ -205,64 +205,9 @@ export class ReviewNoteMethods {
   }
 
   private renderStackedReviewNotes() {
-    const container = document.getElementById('stacked-container');
-    if (!container) {
-      return;
-    }
-
-    if (this.isStacked && container.querySelector('.stacked-code-view')) {
+    if (this.isStacked && document.querySelector('#stacked-container .stacked-code-view')) {
       this.renderStackedComments();
-      return;
     }
-
-    container.querySelectorAll('.stacked-review-note-row').forEach((row) => row.remove());
-
-    this.files.forEach((file) => {
-      const threads = this.reviewNoteManager.getThreadsForFile(file.path);
-      threads.forEach((thread) => this.insertStackedReviewNote(container, thread));
-    });
-  }
-
-  private insertStackedReviewNote(container: HTMLElement, thread: ReviewNote[]) {
-    const note = thread[0]!;
-    const table = container.querySelector<HTMLTableElement>(
-      `table[data-path="${CSS.escape(note.file)}"]`,
-    );
-    const body = table?.querySelector('tbody');
-    if (!body) {
-      return;
-    }
-
-    const targetLine = commentEndLine(note);
-    let targetRow: HTMLTableRowElement | null = null;
-    for (const row of Array.from(body.rows)) {
-      const cells = row.querySelectorAll<HTMLTableCellElement>('.stacked-num');
-      const num = note.side === 'new' ? cells[1]?.textContent : cells[0]?.textContent;
-      if (num && Number.parseInt(num, 10) === targetLine) {
-        targetRow = row as HTMLTableRowElement;
-        break;
-      }
-    }
-    if (!targetRow) {
-      return;
-    }
-
-    const tr = document.createElement('tr');
-    tr.className = `stacked-review-note-row stacked-review-note-${note.side}`;
-    const oldCell = document.createElement('td');
-    oldCell.colSpan = 2;
-    const newCell = document.createElement('td');
-    newCell.colSpan = 2;
-
-    const noteCell = note.side === 'new' ? newCell : oldCell;
-    const spacerCell = note.side === 'new' ? oldCell : newCell;
-    noteCell.className = 'stacked-review-note-cell';
-    spacerCell.className = 'stacked-review-note-spacer';
-    noteCell.appendChild(this.buildReviewNoteThreadNode(thread));
-    tr.append(oldCell, newCell);
-
-    const next = targetRow.nextSibling;
-    body.insertBefore(tr, next ?? null);
   }
 
   /** A host thread's notes in one box, each keeping its own actions. */

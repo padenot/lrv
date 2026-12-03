@@ -804,7 +804,6 @@ pub fn create_router(state: AppState, enable_trace: bool) -> Router {
         .route("/api/file", get(get_file_content))
         .route("/api/file/preview", get(get_file_preview))
         .route("/api/file/raw", get(get_file_raw))
-        .route("/api/comment", post(add_comment))
         .route("/api/comments/sync", post(sync_comments))
         .route("/api/events", get(events))
         .route("/api/agent/review", post(request_review))
@@ -1457,15 +1456,6 @@ async fn get_file_preview(Query(query): Query<FileQuery>) -> Result<Response, St
         .header(header::CONTENT_SECURITY_POLICY, "default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob:; media-src 'self' data: blob:; object-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'")
         .body(axum::body::Body::from(html))
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
-}
-
-async fn add_comment(State(state): State<AppState>, Json(comment): Json<Comment>) -> StatusCode {
-    if !comment.is_valid() {
-        return StatusCode::BAD_REQUEST;
-    }
-    let mut comments = state.comments.lock().await;
-    comments.push(comment);
-    StatusCode::OK
 }
 
 #[derive(Deserialize)]

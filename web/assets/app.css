@@ -582,16 +582,10 @@ body {
   height: 100%;
   min-height: 0;
 }
-
-.file-tree-root,
-.file-tree-children {
+.file-tree-root {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-.file-tree-children {
-  margin-left: 8px;
 }
 
 .tree-row {
@@ -615,37 +609,11 @@ body {
   cursor: pointer;
 }
 
-.tree-toggle {
-  width: 14px;
-  min-width: 14px;
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 0;
-  font-size: 10px;
-  line-height: 1;
-}
-
-.tree-toggle-spacer {
-  width: 14px;
-  min-width: 14px;
-}
-
 .file-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.directory-row {
-  color: var(--text-secondary);
-  font-weight: 600;
-}
-
-.directory-row .file-right {
-  color: var(--text-secondary);
 }
 
 .file-list-empty {
@@ -660,13 +628,6 @@ body {
   gap: 4px;
 }
 
-.file-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-
 /* Small per-file comment count badge */
 .file-comment-badge {
   display: inline-block;
@@ -679,20 +640,6 @@ body {
   font-weight: 700;
   line-height: 1;
   text-align: center;
-}
-
-/* +/- delta styling */
-.file-delta {
-  font-size: 10px;
-  font-weight: 700;
-  display: inline-flex;
-  gap: 4px;
-}
-.file-delta .delta-add {
-  color: #22c55e;
-}
-.file-delta .delta-del {
-  color: #ef4444;
 }
 
 .tree-row > .tree-row-content {
@@ -759,10 +706,6 @@ body {
 
 #sidebar .file-list-summary {
   padding: 0 2px;
-}
-
-#sidebar .file-tree-children {
-  margin-left: 2px;
 }
 
 #sidebar .tree-row > .tree-row-content {
@@ -873,38 +816,6 @@ body {
   overflow-y: auto;
 }
 
-.stacked-file-section {
-  margin: 16px 0;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.stacked-diffs-mount > diffs-container {
-  display: block;
-  width: 100%;
-}
-
-.stacked-file-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--border-color);
-  font-size: 12px;
-}
-
-.stacked-file-name {
-  font-family: var(--font-mono);
-  font-weight: 600;
-  color: var(--text-primary);
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .stacked-file-status {
   font-size: 10px;
   font-weight: 700;
@@ -913,14 +824,6 @@ body {
   background: var(--bg-secondary);
   color: var(--text-secondary);
 }
-
-.stacked-file-stats {
-  display: flex;
-  gap: 6px;
-  font-size: 11px;
-}
-
-.stacked-no-hunks,
 .stacked-empty {
   padding: 16px;
   color: var(--text-secondary);
@@ -950,13 +853,6 @@ body {
 .commit-summary-help {
   color: var(--text-secondary);
   font-size: 12px;
-}
-
-.commit-view-header {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 8px;
 }
 
 .commit-view-hash {
@@ -1128,28 +1024,6 @@ button.overview-location {
   padding: 10px 12px;
 }
 
-.stacked-diff-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.stacked-num {
-  width: 44px;
-  text-align: right;
-  padding: 0 6px;
-  color: var(--text-secondary);
-  background: var(--bg-elevated);
-  border-right: 1px solid var(--border-color);
-  user-select: none;
-  vertical-align: top;
-  font-size: 11px;
-  white-space: nowrap;
-}
-
 .stacked-code {
   padding: 1px 10px;
   white-space: pre-wrap;
@@ -1157,80 +1031,8 @@ button.overview-location {
   vertical-align: top;
   color: var(--text-primary);
 }
-
-.stacked-code-add {
-  background: rgba(151, 234, 151, 0.3);
-}
-.stacked-num-add {
-  background: rgba(151, 234, 151, 0.18);
-}
-.stacked-file-added .stacked-code-add {
-  background: color-mix(in srgb, rgba(151, 234, 151, 1) 10%, transparent);
-}
-.stacked-file-added .stacked-num-add {
-  background: color-mix(in srgb, rgba(151, 234, 151, 1) 6%, transparent);
-}
-.stacked-code-del {
-  background: rgba(251, 175, 175, 0.3);
-}
-.stacked-num-del {
-  background: rgba(251, 175, 175, 0.18);
-}
-
-.stacked-old {
-  border-right: 1px solid var(--border-color);
-}
 .stacked-code:hover {
   filter: brightness(0.93);
-}
-
-.stacked-hunk-header td {
-  padding: 2px 10px;
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  border-top: 1px solid var(--border-color);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.stacked-show-more td {
-  padding: 4px 0;
-  text-align: center;
-  background: var(--bg-elevated);
-  border-top: 1px solid var(--border-color);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.stacked-show-more-btn {
-  background: none;
-  border: none;
-  color: var(--accent-color, #007acc);
-  cursor: pointer;
-  font-size: 11px;
-  padding: 2px 12px;
-}
-
-.stacked-show-more-btn:hover {
-  text-decoration: underline;
-}
-.stacked-show-more-btn:disabled {
-  color: var(--text-secondary);
-  cursor: default;
-}
-
-/* Inline comment form */
-.stacked-comment-form-row .stacked-comment-form-cell,
-.stacked-comment-row td {
-  padding: 8px 12px;
-  background: var(--bg-elevated);
-  border-top: 1px solid var(--border-color);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.stacked-comment-form-row .stacked-review-note-spacer {
-  border-top: 1px solid var(--border-color);
-  border-bottom: 1px solid var(--border-color);
 }
 
 .stacked-comment-form {
@@ -1403,9 +1205,6 @@ button.overview-location {
 
 .line-deleted {
   background: rgba(244, 67, 54, 0.15);
-}
-.line-modified {
-  background: rgba(33, 150, 243, 0.15);
 }
 /* Focused hunk highlight (our decoration class) */
 /* Hunk-level focus: very light tint + thin left rail */
@@ -1629,46 +1428,6 @@ button.overview-location {
 
 .inline-reply {
   flex-basis: 100%;
-}
-
-.stacked-review-note-row .stacked-review-note-cell {
-  padding: 0 12px;
-  background: var(--bg-secondary);
-  border-top: 1px solid var(--border-color);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.stacked-review-note-row .stacked-review-note-spacer {
-  padding: 0;
-  background: var(--bg-primary);
-  border-top: 1px solid var(--border-color);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.stacked-review-note-old .stacked-review-note-cell {
-  border-right: 1px solid var(--border-color);
-}
-
-.stacked-review-note-new .stacked-review-note-spacer {
-  border-right: 1px solid var(--border-color);
-}
-
-.stacked-review-note-row .review-note {
-  height: auto;
-  margin: 8px 0;
-}
-
-.stacked-review-note-row .review-note-thread {
-  height: auto;
-  margin: 8px 0;
-}
-
-.stacked-review-note-row .review-note-thread > .review-note {
-  margin: 0;
-}
-
-.stacked-review-note-row .review-note-thread > .review-note + .review-note {
-  margin-left: 24px;
 }
 
 .inline-comment-box {
