@@ -2326,6 +2326,28 @@ mod tests {
     }
 
     #[test]
+    fn inline_side_comes_from_is_new_file() {
+        let client =
+            super::PhabricatorClient::new("http://phab.example".into(), "t".into()).unwrap();
+        let revision: super::RevisionData =
+            serde_json::from_value(serde_json::json!({"id": 1, "fields": {}})).unwrap();
+        let mut notes = Vec::new();
+        for is_new_file in [false, true] {
+            let transaction: super::TransactionData = serde_json::from_value(serde_json::json!({
+                "type": "inline",
+                "authorPHID": null,
+                "fields": {"path": "a.rs", "line": 3, "length": 1, "isNewFile": is_new_file},
+                "comments": [{"id": 7, "phid": null, "authorPHID": null,
+                              "content": {"raw": "text"}}]
+            }))
+            .unwrap();
+            client.append_inline_notes(&mut notes, &revision, &transaction, &HashMap::new());
+        }
+        let sides: Vec<_> = notes.iter().map(|note| note.side).collect();
+        assert_eq!(sides, [Side::Old, Side::New]);
+    }
+
+    #[test]
     fn replies_follow_the_inline_they_answer() {
         let client =
             super::PhabricatorClient::new("http://phab.example".into(), "t".into()).unwrap();

@@ -20,7 +20,6 @@ use lrv::phabricator::{PhabricatorClient, Publisher, RevisionStatusInfo};
 use lrv::server::{create_router, AppState};
 use lrv::types::{
     assign_note_ids, tag_single_commit_notes, DiffResponse, PrInfo, ProjectContext, ReviewNote,
-    Side,
 };
 
 fn get_project_context() -> ProjectContext {
@@ -773,7 +772,6 @@ async fn shutdown_signal() -> i32 {
 async fn fetch_phab_notes(
     client: &PhabricatorClient,
     revisions: Vec<(usize, String)>,
-    diffs: &[DiffResponse],
 ) -> Vec<(usize, String, Result<Vec<ReviewNote>>)> {
     let semaphore = Arc::new(tokio::sync::Semaphore::new(4));
     let mut tasks = tokio::task::JoinSet::new();
@@ -798,9 +796,6 @@ async fn fetch_phab_notes(
         let (idx, revision, mut fetched) = result.expect("Phabricator fetch task panicked");
         if let Ok(notes) = &mut fetched {
             for note in notes.iter_mut() {
-                if note.file != "(commit)" {
-                    note.side = infer_review_note_side(note, diffs, Some(idx));
-                }
                 note.commit_idx = Some(idx);
             }
             eprintln!(
@@ -816,11 +811,7 @@ async fn fetch_phab_notes(
     results
 }
 
-async fn load_phabricator_notes(
-    revisions: &[String],
-    base_url: &str,
-    diffs: &[DiffResponse],
-) -> Result<Vec<ReviewNote>> {
+async fn load_phabricator_notes(revisions: &[String], base_url: &str) -> Result<Vec<ReviewNote>> {
     if revisions.is_empty() {
         return Ok(Vec::new());
     }
@@ -828,12 +819,8 @@ async fn load_phabricator_notes(
     let token = phabricator::phabricator_token(base_url, base_url)?;
     let client = PhabricatorClient::new(base_url.to_string(), token)?;
     let mut notes = Vec::new();
-    for (_, _, fetched) in fetch_phab_notes(
-        &client,
-        revisions.iter().cloned().enumerate().collect(),
-        diffs,
-    )
-    .await
+    for (_, _, fetched) in
+        fetch_phab_notes(&client, revisions.iter().cloned().enumerate().collect()).await
     {
         notes.extend(fetched?);
     }
@@ -872,7 +859,7 @@ async fn auto_fetch_phab(
         let client = phabricator::phabricator_token(&base, configured_base_url)
             .and_then(|token| PhabricatorClient::new(base.clone(), token));
         match client {
-            Ok(client) => results.extend(fetch_phab_notes(&client, revisions, diffs).await),
+            Ok(client) => results.extend(fetch_phab_notes(&client, revisions).await),
             Err(e) => eprintln!("warning: not loading Phabricator comments from {base}: {e:#}"),
         }
     }
@@ -967,29 +954,6 @@ async fn auto_fetch_github(
         }
     }
     Some((notes, pull_requests(detected, diffs.len())))
-}
-
-fn infer_review_note_side(
-    note: &ReviewNote,
-    diffs: &[DiffResponse],
-    commit_idx: Option<usize>,
-) -> Side {
-    let Some(diff) = diffs.get(commit_idx.unwrap_or(0)) else {
-        return note.side;
-    };
-    let Some(file) = diff.files.iter().find(|file| {
-        file.path == note.file || file.old_path.as_deref() == Some(note.file.as_str())
-    }) else {
-        return note.side;
-    };
-
-    if file.shows_line(&note.line, Side::New) {
-        return Side::New;
-    }
-    if file.shows_line(&note.line, Side::Old) {
-        return Side::Old;
-    }
-    note.side
 }
 
 fn failure_lines(failures: &[store::OpenFailure]) -> Vec<String> {
@@ -1333,7 +1297,7 @@ async fn main() -> Result<()> {
         }
     };
     let fetch_notes = async {
-        let named = load_phabricator_notes(&named_revisions, &phab_base_url, &diffs);
+        let named = load_phabricator_notes(&named_revisions, &phab_base_url);
         let trailers = async {
             if named_revisions.len() < args.phab_revisions.len() || config_fetch {
                 auto_fetch_phab(&diffs, &phab_base_url).await
