@@ -668,6 +668,10 @@ test.describe('Series mode E2E', () => {
       );
       await thread.locator('.discussion-convert-btn').click();
       await expect(form.locator('.summarize-btn')).toBeVisible();
+      fail = true;
+      await form.locator('.summarize-btn').click();
+      await expect(form.locator('.comment-error')).toHaveText('No agent is listening any more');
+      fail = false;
       await form.locator('.summarize-btn').click();
       await page.evaluate(() => {
         const app = (window as any).__APP;

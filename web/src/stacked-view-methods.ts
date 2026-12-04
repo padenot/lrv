@@ -14,9 +14,9 @@ import type {
   FileContents,
   SelectedLineRange,
 } from '../../node_modules/@pierre/diffs/dist/types.js';
-import { DiscussionError, type Discussion } from './discussions';
+import type { Discussion } from './discussions';
 import { el, clearEl } from './dom';
-import { buildCommentForm, type CommentFormAction } from './comment-form';
+import { buildCommentForm, errorText, type CommentFormAction } from './comment-form';
 import { MOD_KEY_LABEL } from './platform';
 import {
   commentDisplayText,
@@ -892,10 +892,7 @@ export class StackedViewMethods {
         try {
           draft.body = await this.summarizeDiscussion(discussion!);
         } catch (err) {
-          draft.error =
-            err instanceof DiscussionError && err.status === 409
-              ? 'No agent is listening any more'
-              : 'Failed to request a summary. Try again.';
+          draft.error = errorText(err, 'Failed to request a summary. Try again.');
         } finally {
           delete draft.summarizing;
         }

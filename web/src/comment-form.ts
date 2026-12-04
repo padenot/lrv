@@ -45,7 +45,8 @@ export type CommentForm = {
   resize: () => void;
 };
 
-const errorText = (err: unknown, failure?: string) => {
+// The message a form shows when an action fails.
+export const errorText = (err: unknown, failure?: string) => {
   if (err instanceof DiscussionError && err.status === 409) {
     return 'No agent is listening any more';
   }
