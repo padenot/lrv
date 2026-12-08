@@ -1,5 +1,6 @@
-import { DiscussionError, type Discussion } from './discussions';
+import type { Discussion } from './discussions';
 import { el } from './dom';
+import { buildCommentForm, type CommentFormAction } from './comment-form';
 import { MOD_KEY_LABEL } from './platform';
 import {
   commentDisplayText,
@@ -113,7 +114,93 @@ export class CommentsUIMethods {
       : this.commentManager.findComment(file, monacoLineNumber, side);
     const existingComment = existingIndex >= 0 ? this.commentManager.comments[existingIndex] : null;
 
-    const domNode = el('div', { className: 'inline-comment-box' });
+    let focusTimer: ReturnType<typeof setTimeout> | undefined;
+    const close = () => {
+      if (this.currentWidget?.close !== close) {
+        return;
+      }
+      clearTimeout(focusTimer);
+      targetEditor.removeContentWidget(widget);
+      layoutListener.dispose();
+      this.currentWidget = null;
+    };
+    const relayout = () => {
+      if (this.currentWidget?.close === close) {
+        targetEditor.layoutContentWidget(widget);
+      }
+    };
+
+    const saveComment = async (body: string) => {
+      const commitIdx = this.commentManager.currentCommitIdx;
+      if (discussion) {
+        await this.deleteDiscussion(discussion);
+      }
+      if (existingIndex >= 0) {
+        this.commentManager.updateComment(existingIndex, body);
+      } else {
+        this.commentManager.addComment({
+          file,
+          line: commentLine,
+          side,
+          body,
+          ...(commitIdx === null ? {} : { commit_idx: commitIdx }),
+        });
+      }
+      this.updateDecorations();
+      close();
+    };
+    const alternatives: CommentFormAction[] = [];
+    if (existingComment) {
+      alternatives.push({
+        label: 'Delete',
+        variant: 'danger',
+        className: 'delete-btn',
+        needsText: false,
+        run: () => {
+          this.commentManager.removeComment(existingIndex);
+          this.updateDecorations();
+          close();
+        },
+      });
+    } else if (discussion) {
+      alternatives.push({
+        label: 'Summarize',
+        className: 'summarize-btn',
+        busyLabel: 'Summarizing…',
+        needsText: false,
+        failure: 'Failed to request a summary. Try again.',
+        run: async () => form.setValue(await this.summarizeDiscussion(discussion)),
+      });
+    } else {
+      alternatives.push({
+        label: 'Discuss',
+        className: 'discuss-btn',
+        failure: 'Failed to send discussion. Try again.',
+        altShortcut: {
+          hint: `${MOD_KEY_LABEL}+Alt+Enter to discuss`,
+          enabled: () => this.agentAttached,
+        },
+        run: async (body) => {
+          await this.discussionManager.send({ file, line: commentLine, side, body });
+          close();
+        },
+      });
+    }
+
+    const form = buildCommentForm({
+      className: 'inline-comment-form',
+      title: `Line ${existingComment ? commentLineLabel(existingComment) : this.commentLineLabel(commentLine)}${existingComment ? ' - Edit' : ''}`,
+      placeholder: 'Add your comment...',
+      value: existingComment?.body,
+      autoGrow: true,
+      submit: { label: 'Save', run: saveComment },
+      alternatives,
+      onCancel: close,
+      onLayout: relayout,
+    });
+    // Monaco sets an inline `display: block` on the widget node, so the
+    // flex form must sit inside it rather than be it.
+    const domNode = el('div', { className: 'inline-comment-box' }, [form.root]);
     const updateMaxWidth = () => {
       const pane = domNode.closest('.monaco-editor')?.getBoundingClientRect();
       const editorNode = targetEditor.getDomNode();
@@ -122,40 +209,6 @@ export class CommentsUIMethods {
         : (editorNode?.getBoundingClientRect().width ?? 0);
       domNode.style.maxWidth = `${Math.max(0, Math.min(availableWidth, window.innerWidth - 32))}px`;
     };
-    const modKey = MOD_KEY_LABEL;
-    const title = el('h3', {
-      text: `Line ${existingComment ? commentLineLabel(existingComment) : this.commentLineLabel(commentLine)}${existingComment ? ' - Edit' : ''}`,
-    });
-    const textarea = el('textarea', {
-      className: 'comment-textarea',
-      attrs: { placeholder: 'Add your comment...' },
-    });
-    const discuss =
-      existingComment || discussion
-        ? null
-        : el('button', { className: 'btn-secondary discuss-btn', text: 'Discuss' });
-    const summarize = discussion
-      ? el('button', { className: 'btn-secondary summarize-btn', text: 'Summarize' })
-      : null;
-    const error = el('div', { className: 'comment-error', attrs: { hidden: true } });
-    const actions = el('div', { className: 'comment-actions' }, [
-      el('span', { className: 'shortcut-hint', text: `${modKey}+Enter to save` }),
-      existingComment ? el('button', { className: 'btn-danger delete-btn', text: 'Delete' }) : null,
-      el('button', { className: 'btn-secondary cancel-btn', text: 'Cancel' }),
-      discuss
-        ? el('span', {
-            className: 'shortcut-hint discuss-hint',
-            text: `${modKey}+Alt+Enter to discuss`,
-          })
-        : null,
-      discuss,
-      summarize,
-      el('button', { className: 'btn-primary save-btn', text: 'Save' }),
-    ]);
-    domNode.appendChild(title);
-    domNode.appendChild(textarea);
-    domNode.appendChild(error);
-    domNode.appendChild(actions);
 
     const widget = {
       getId: () => 'inline.comment.widget',
@@ -181,161 +234,13 @@ export class CommentsUIMethods {
       updateMaxWidth();
       targetEditor.layoutContentWidget(widget);
     });
-
-    const saveBtn = domNode.querySelector<HTMLButtonElement>('.save-btn');
-    const cancelBtn = domNode.querySelector<HTMLButtonElement>('.cancel-btn');
-    const autoResize = () => {
-      textarea.style.height = 'auto';
-      textarea.style.height = `${textarea.scrollHeight}px`;
-    };
-    textarea.addEventListener('input', autoResize);
-
-    if (existingComment) {
-      textarea.value = existingComment.body;
-    }
-
-    // Keyboard shortcuts
-    const handleKeydown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        close();
-      } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        if (e.altKey) {
-          if (this.agentAttached && !existingComment) {
-            void sendDiscussion();
-          }
-          return;
-        }
-        void saveComment();
-      }
-    };
-    textarea.addEventListener('keydown', handleKeydown);
-
-    const close = () => {
-      if (this.currentWidget?.close !== close) {
-        return;
-      }
-      clearTimeout(focusTimer);
-      targetEditor.removeContentWidget(widget);
-      layoutListener.dispose();
-      this.currentWidget = null;
-      textarea.removeEventListener('keydown', handleKeydown);
-      textarea.removeEventListener('input', autoResize);
-    };
     this.currentWidget = { discussionId: discussion?.id, close };
-    const relayout = () => {
-      if (this.currentWidget?.close === close) {
-        targetEditor.layoutContentWidget(widget);
-      }
-    };
-
-    const saveComment = async () => {
-      const body = textarea.value;
-      if (!body.trim()) {
-        textarea.focus();
-        return;
-      }
-      const commitIdx = this.commentManager.currentCommitIdx;
-      if (discussion) {
-        try {
-          await this.deleteDiscussion(discussion);
-        } catch (err) {
-          error.textContent = err instanceof Error ? err.message : 'Failed to delete discussion';
-          error.hidden = false;
-          relayout();
-          return;
-        }
-      }
-
-      if (existingIndex >= 0) {
-        this.commentManager.updateComment(existingIndex, body);
-      } else {
-        const comment = {
-          file,
-          line: commentLine,
-          side,
-          body,
-          ...(commitIdx === null ? {} : { commit_idx: commitIdx }),
-        };
-        this.commentManager.addComment(comment);
-      }
-      this.updateDecorations();
-      close();
-    };
-
-    const sendDiscussion = async () => {
-      const body = textarea.value.trim();
-      if (!body) {
-        textarea.focus();
-        return;
-      }
-      if (!discuss || discuss.disabled) {
-        return;
-      }
-      discuss.disabled = true;
-      error.hidden = true;
-      try {
-        await this.discussionManager.send({ file, line: commentLine, side, body });
-        close();
-      } catch (err) {
-        error.textContent =
-          err instanceof DiscussionError && err.status === 409
-            ? 'No agent is listening any more'
-            : 'Failed to send discussion. Try again.';
-        error.hidden = false;
-        relayout();
-      } finally {
-        discuss.disabled = false;
-      }
-    };
-    if (discuss) {
-      discuss.onclick = () => void sendDiscussion();
-    }
-    if (summarize && discussion) {
-      summarize.onclick = async () => {
-        summarize.disabled = true;
-        summarize.textContent = 'Summarizing…';
-        error.hidden = true;
-        try {
-          textarea.value = await this.summarizeDiscussion(discussion);
-          autoResize();
-        } catch (err) {
-          error.textContent =
-            err instanceof DiscussionError && err.status === 409
-              ? 'No agent is listening any more'
-              : 'Failed to request a summary. Try again.';
-          error.hidden = false;
-        } finally {
-          summarize.disabled = false;
-          summarize.textContent = 'Summarize';
-          relayout();
-        }
-      };
-    }
-
-    if (saveBtn) {
-      saveBtn.onclick = () => void saveComment();
-    }
-    if (cancelBtn) {
-      cancelBtn.onclick = close;
-    }
-
-    // Delete button (only present for existing comments)
-    const deleteBtnEl = domNode.querySelector<HTMLButtonElement>('.delete-btn');
-    if (deleteBtnEl) {
-      deleteBtnEl.onclick = () => {
-        this.commentManager.removeComment(existingIndex);
-        this.updateDecorations();
-        close();
-      };
-    }
 
     // Focus after a brief delay to let Monaco position the widget, then
     // size to content (needed when pre-filling an existing comment).
-    const focusTimer = setTimeout(() => {
-      textarea.focus({ preventScroll: true });
-      autoResize();
-      targetEditor.layoutContentWidget(widget);
+    focusTimer = setTimeout(() => {
+      form.textarea.focus({ preventScroll: true });
+      form.resize();
     }, 100);
   }
 

@@ -952,8 +952,8 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
     await lineNumber.waitFor({ state: 'visible', timeout: 10000 });
     await lineNumber.click({ position: { x: 8, y: 8 } });
     await expect(page.locator('.stacked-comment-form')).toBeVisible({ timeout: 3000 });
-    await page.locator('.stacked-comment-form .stacked-comment-ta').fill('Only for commit 1');
-    await page.locator('.stacked-comment-form .stacked-comment-save').click();
+    await page.locator('.stacked-comment-form .comment-form-text').fill('Only for commit 1');
+    await page.locator('.stacked-comment-form .save-btn').click();
     await expect(page.locator('.stacked-comment-box')).toContainText('Only for commit 1');
 
     // Switch to the second commit, which touches the exact same file/line.

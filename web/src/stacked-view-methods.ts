@@ -15,6 +15,8 @@ import type {
 } from '../../node_modules/@pierre/diffs/dist/types.js';
 import { DiscussionError, type Discussion } from './discussions';
 import { el, clearEl } from './dom';
+import { buildCommentForm, type CommentFormAction } from './comment-form';
+import { MOD_KEY_LABEL } from './platform';
 import {
   commentDisplayText,
   commentEndLine,
@@ -40,6 +42,7 @@ type StackedDraft = {
   discussion?: Discussion;
   body?: string;
   summarizing?: boolean;
+  error?: string;
   textarea?: HTMLTextAreaElement;
 };
 
@@ -714,25 +717,7 @@ export class StackedViewMethods {
     return this.buildCommentAnnotation(metadata.comment, metadata.index);
   }
   private buildDraftAnnotation(draft: StackedDraft) {
-    const form = el('div', { className: 'stacked-comment-form' });
-    const ta = document.createElement('textarea');
-    ta.className = 'stacked-comment-ta';
-    ta.placeholder = 'Add a comment...';
-    ta.rows = 3;
-    // Keep the text in the draft so a re-render doesn't lose it.
-    const firstRender = !draft.textarea;
-    draft.textarea = ta;
-    ta.value = draft.body ?? '';
-    ta.addEventListener('input', () => {
-      draft.body = ta.value;
-    });
     const { discussion } = draft;
-
-    const save = el('button', { className: 'stacked-comment-save btn-primary', text: 'Save' });
-    const cancel = el('button', {
-      className: 'stacked-comment-cancel btn-secondary',
-      text: 'Cancel',
-    });
     const reset = () => {
       if (this.stackedDraft !== draft) {
         return;
@@ -742,33 +727,10 @@ export class StackedViewMethods {
       this.stackedCodeView?.clearSelectedLines({ notify: false });
       this.renderStackedComments();
     };
-    const discuss = el('button', {
-      className: 'stacked-comment-discuss btn-secondary discuss-btn',
-      text: 'Discuss',
-    });
-    const summarize = discussion
-      ? el('button', {
-          className: 'stacked-comment-summarize btn-secondary summarize-btn',
-          text: draft.summarizing ? 'Summarizing…' : 'Summarize',
-          attrs: { disabled: draft.summarizing },
-        })
-      : null;
-    const error = el('div', { className: 'comment-error', attrs: { hidden: true } });
-    const doSave = async () => {
-      const body = ta.value.trim();
-      if (!body) {
-        ta.focus();
-        return;
-      }
+    const doSave = async (body: string) => {
       const commitIdx = this.seriesInfo?.is_series ? this.currentCommitIdx : undefined;
       if (discussion) {
-        try {
-          await this.deleteDiscussion(discussion);
-        } catch (err) {
-          error.textContent = err instanceof Error ? err.message : 'Failed to delete discussion';
-          error.hidden = false;
-          return;
-        }
+        await this.deleteDiscussion(discussion);
       }
       const comment: ReviewComment = {
         file: draft.file,
@@ -781,18 +743,40 @@ export class StackedViewMethods {
       );
       reset();
     };
-    const sendDiscussion = async () => {
-      const body = ta.value.trim();
-      if (!body) {
-        ta.focus();
-        return;
-      }
-      if (discuss.disabled) {
-        return;
-      }
-      discuss.disabled = true;
-      error.hidden = true;
-      try {
+    const summarize: CommentFormAction = {
+      label: 'Summarize',
+      className: 'summarize-btn',
+      busyLabel: 'Summarizing…',
+      busy: draft.summarizing,
+      needsText: false,
+      run: async () => {
+        draft.summarizing = true;
+        delete draft.error;
+        try {
+          draft.body = await this.summarizeDiscussion(discussion!);
+        } catch (err) {
+          draft.error =
+            err instanceof DiscussionError && err.status === 409
+              ? 'No agent is listening any more'
+              : 'Failed to request a summary. Try again.';
+        } finally {
+          delete draft.summarizing;
+        }
+        // Sending the request re-rendered the draft, so render it again with the result.
+        if (this.stackedDraft === draft) {
+          this.renderStackedComments();
+        }
+      },
+    };
+    const discuss: CommentFormAction = {
+      label: 'Discuss',
+      className: 'discuss-btn',
+      failure: 'Failed to send discussion. Try again.',
+      altShortcut: {
+        hint: `${MOD_KEY_LABEL}+Alt+Enter to discuss`,
+        enabled: () => this.agentAttached,
+      },
+      run: async (body) => {
         await this.discussionManager.send({
           file: draft.file,
           line: draft.line,
@@ -800,85 +784,44 @@ export class StackedViewMethods {
           body,
         });
         reset();
-      } catch (err) {
-        error.textContent =
-          err instanceof DiscussionError && err.status === 409
-            ? 'No agent is listening any more'
-            : 'Failed to send discussion. Try again.';
-        error.hidden = false;
-      } finally {
-        discuss.disabled = false;
-      }
+      },
     };
-    discuss.addEventListener('click', () => void sendDiscussion());
-    summarize?.addEventListener('click', async () => {
-      draft.summarizing = true;
-      summarize.disabled = true;
-      summarize.textContent = 'Summarizing…';
-      error.hidden = true;
-      try {
-        const body = await this.summarizeDiscussion(discussion!);
-        delete draft.summarizing;
-        if (this.stackedDraft === draft) {
-          draft.body = body;
-          // Sending the request re-rendered the draft, so render it again with the summary.
-          this.renderStackedComments();
-        }
-      } catch (err) {
-        delete draft.summarizing;
-        summarize.disabled = false;
-        summarize.textContent = 'Summarize';
-        error.textContent =
-          err instanceof DiscussionError && err.status === 409
-            ? 'No agent is listening any more'
-            : 'Failed to request a summary. Try again.';
-        error.hidden = false;
-      }
+    const form = buildCommentForm({
+      className: 'stacked-comment-form',
+      placeholder: 'Add a comment...',
+      // Keep the text in the draft so a re-render doesn't lose it.
+      value: draft.body,
+      error: draft.error,
+      submit: { label: 'Save', run: doSave },
+      alternatives: [discussion ? summarize : discuss],
+      onCancel: reset,
+      onInput: (text) => {
+        draft.body = text;
+      },
     });
-    save.addEventListener('click', () => void doSave());
-    cancel.addEventListener('click', () => {
-      reset();
-    });
-    ta.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-        event.preventDefault();
-        if (event.altKey) {
-          if (this.agentAttached && !discussion) {
-            void sendDiscussion();
-          }
-          return;
-        }
-        void doSave();
-      } else if (event.key === 'Escape') {
-        reset();
-      }
-    });
-
-    form.append(
-      ta,
-      error,
-      el('div', { className: 'stacked-comment-actions' }, [
-        discussion ? summarize : discuss,
-        save,
-        cancel,
-      ]),
-    );
+    const firstRender = !draft.textarea;
+    draft.textarea = form.textarea;
     // Only opening the draft should scroll it into view.
     if (firstRender) {
       queueMicrotask(() => {
-        if (this.stackedDraft === draft && ta.isConnected) {
-          ta.focus();
+        if (this.stackedDraft === draft && form.textarea.isConnected) {
+          form.textarea.focus();
         }
       });
     }
-    return form;
+    return form.root;
   }
 
   private buildCommentAnnotation(comment: ReviewComment, index: number) {
-    const box = el('div', { className: 'stacked-comment-box' });
+    const reply = comment.in_reply_to;
+    const box = el('div', {
+      className: reply ? 'stacked-comment-box stacked-comment-reply' : 'stacked-comment-box',
+    });
     const meta = el('div', {
       className: 'stacked-comment-meta',
-      text: `${comment.side} line ${commentLineLabel(comment)}`,
+      text: reply
+        ? `Reply${reply.author ? ` to ${reply.author}` : ''}`
+        : `${comment.side} line ${commentLineLabel(comment)}`,
     });
     const body = el('div', {
       className: 'stacked-comment-body',
@@ -889,38 +832,26 @@ export class StackedViewMethods {
     const del = el('button', { className: 'stacked-comment-del btn-danger', text: 'Delete' });
 
     edit.addEventListener('click', () => {
-      const ta = document.createElement('textarea');
-      ta.className = 'stacked-comment-ta';
-      ta.rows = 3;
-      ta.value = comment.body;
-      const save = el('button', { className: 'btn-primary', text: 'Save' });
-      const cancel = el('button', { className: 'btn-secondary', text: 'Cancel' });
-      const saveEdit = () => {
-        const newBody = ta.value.trim();
-        if (!newBody) {
-          ta.focus();
-          return;
-        }
-        this.commentManager.updateComment(index, newBody);
-      };
-      save.addEventListener('click', saveEdit);
-      cancel.addEventListener('click', () => this.renderStackedComments());
-      ta.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-          event.preventDefault();
-          if (!event.altKey) {
-            saveEdit();
-          }
-        } else if (event.key === 'Escape') {
-          this.renderStackedComments();
-        }
+      const form = buildCommentForm({
+        className: 'stacked-comment-form',
+        value: comment.body,
+        submit: {
+          label: 'Save',
+          run: (newBody) => this.commentManager.updateComment(index, newBody),
+        },
+        alternatives: [
+          {
+            label: 'Delete',
+            variant: 'danger',
+            className: 'delete-btn',
+            needsText: false,
+            run: () => this.commentManager.removeComment(index),
+          },
+        ],
+        onCancel: () => this.renderStackedComments(),
       });
-      box.replaceChildren(
-        meta,
-        ta,
-        el('div', { className: 'stacked-comment-actions-row' }, [save, cancel]),
-      );
-      ta.focus();
+      box.replaceChildren(meta, form.root);
+      form.textarea.focus();
     });
     del.addEventListener('click', () => this.commentManager.removeComment(index));
 
@@ -931,12 +862,24 @@ export class StackedViewMethods {
 
   private stackedAnnotationsForFile(path: string): DiffLineAnnotation<StackedAnnotation>[] {
     const annotations: DiffLineAnnotation<StackedAnnotation>[] = [];
-    this.commentManager.getCommentsForFileIndexed(path).forEach(({ comment, index }) => {
+    const pushComment = ({ comment, index }: { comment: ReviewComment; index: number }) => {
       annotations.push({
         side: this.toAnnotationSide(comment.side),
         lineNumber: commentEndLine(comment),
         metadata: { kind: 'comment', comment, index },
       });
+    };
+    // Each note is followed by the replies to it, then come the other comments.
+    const comments = this.commentManager.getCommentsForFileIndexed(path);
+    const replies = new Map<string, typeof comments>();
+    const others: typeof comments = [];
+    comments.forEach((entry) => {
+      const id = entry.comment.in_reply_to?.id;
+      if (id) {
+        replies.set(id, [...(replies.get(id) ?? []), entry]);
+      } else {
+        others.push(entry);
+      }
     });
     this.reviewNoteManager.getNotesForFile(path).forEach((note) => {
       annotations.push({
@@ -944,7 +887,13 @@ export class StackedViewMethods {
         lineNumber: commentEndLine(note),
         metadata: { kind: 'review-note', note },
       });
+      if (note.id) {
+        replies.get(note.id)?.forEach(pushComment);
+        replies.delete(note.id);
+      }
     });
+    // Replies whose note is gone still show, as ordinary comments.
+    [...others, ...[...replies.values()].flat()].forEach(pushComment);
     this.discussionManager.getForFile(path).forEach((discussion) => {
       annotations.push({
         side: this.toAnnotationSide(discussion.side),

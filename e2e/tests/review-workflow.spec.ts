@@ -201,8 +201,8 @@ async function addStackedComment(page: Page, body: string) {
   await lineNumber.waitFor({ state: 'visible', timeout: 10000 });
   await lineNumber.click({ position: { x: 8, y: 8 } });
   await expect(page.locator('.stacked-comment-form')).toBeVisible({ timeout: 3000 });
-  await page.locator('.stacked-comment-form .stacked-comment-ta').fill(body);
-  await page.locator('.stacked-comment-form .stacked-comment-save').click();
+  await page.locator('.stacked-comment-form .comment-form-text').fill(body);
+  await page.locator('.stacked-comment-form .save-btn').click();
   await expect(page.locator('.stacked-comment-form')).not.toBeVisible();
 }
 
@@ -483,8 +483,8 @@ test.describe('Review Workflow E2E', () => {
     expect(commentBoxGeometry.borderRadius).toBe('0px');
 
     // Fill in comment
-    await page.locator('.comment-textarea').fill('x'.repeat(500));
-    const textareaSize = await page.locator('.comment-textarea').evaluate((textarea) => ({
+    await page.locator('.comment-form-text').fill('x'.repeat(500));
+    const textareaSize = await page.locator('.comment-form-text').evaluate((textarea) => ({
       scrollWidth: textarea.scrollWidth,
       clientWidth: textarea.clientWidth,
     }));
@@ -526,7 +526,7 @@ test.describe('Review Workflow E2E', () => {
     await page.mouse.up();
 
     await expect(page.locator('.inline-comment-box h3')).toContainText('Line 2-4');
-    await page.locator('.comment-textarea').fill('Selected Monaco range');
+    await page.locator('.comment-form-text').fill('Selected Monaco range');
     await page.locator('.save-btn').click();
 
     await expect(page.locator('#comment-count')).toHaveText('1');
@@ -676,7 +676,7 @@ test.describe('Review Workflow E2E', () => {
     const lineNumber = page.locator('.modified .line-numbers').first();
     await lineNumber.click();
 
-    await page.locator('.comment-textarea').fill('Please fix this');
+    await page.locator('.comment-form-text').fill('Please fix this');
     await page.locator('.save-btn').click();
 
     // Verify comment was added
@@ -718,7 +718,7 @@ test.describe('Review Workflow E2E', () => {
   test('LGTM opens Finish when there is a pending comment', async ({ page }) => {
     await openApp(page);
     await page.locator('.modified .line-numbers').first().click();
-    const comment = page.locator('.comment-textarea');
+    const comment = page.locator('.comment-form-text');
     await comment.fill('Please fix this');
     await comment.press('ControlOrMeta+Enter');
     await expect(page.locator('#comment-count')).toHaveText('1');
@@ -1112,8 +1112,8 @@ test.describe('Review Workflow E2E', () => {
     await expect(note.locator('button', { hasText: 'Accept' })).toHaveCount(1);
     await expect(note.locator('button', { hasText: 'Ignore' })).toHaveCount(1);
     await note.locator('button', { hasText: 'Reply' }).click();
-    await note.locator('.review-note-reply-text').fill('Because of the cache.');
-    await note.locator('button', { hasText: 'Queue' }).click();
+    await note.locator('.comment-form-text').fill('Because of the cache.');
+    await note.locator('.inline-reply button', { hasText: 'Reply' }).click();
     await page.locator('.review-note').nth(1).locator('button', { hasText: 'Accept' }).click();
     await page.locator('#publish-commit').click();
     const dialog = page.locator('.publish-dialog');
@@ -1375,13 +1375,42 @@ test.describe('Review Workflow E2E', () => {
 
     const commentBox = page.locator('.stacked-comment-box').first();
     await commentBox.locator('.stacked-comment-edit').click();
-    await commentBox.locator('.stacked-comment-ta').fill('Edited stacked comment');
+    await commentBox.locator('.comment-form-text').fill('Edited stacked comment');
     await commentBox.locator('button', { hasText: 'Save' }).click();
     await expect(page.locator('.stacked-comment-box')).toContainText('Edited stacked comment');
 
     await page.locator('.stacked-comment-box .stacked-comment-del').click();
     await expect(page.locator('#comment-count')).toHaveText('0');
     await expect(page.locator('.stacked-comment-box')).toHaveCount(0);
+  });
+
+  test('stacked mode shows a reply under the note it answers', async ({ page }) => {
+    await page.route('**/api/review-notes', (route) =>
+      route.fulfill({
+        json: ['first', 'second'].map((id) => ({
+          id,
+          origin: 'host',
+          file: 'test.txt',
+          line: 2,
+          side: 'new',
+          body: `The ${id} note.`,
+          author: 'Author',
+        })),
+      }),
+    );
+    await openStackedView(page);
+    const first = page.locator('.review-note', { hasText: 'The first note.' });
+    await first.locator('button', { hasText: 'Reply' }).click();
+    await first.locator('.comment-form-text').fill('Answering the first.');
+    await first.locator('.inline-reply button', { hasText: 'Reply' }).click();
+
+    const reply = page.locator('.stacked-comment-reply');
+    await expect(reply).toContainText('Reply to Author');
+    await expect(reply).toContainText('Answering the first.');
+    const order = (await page.locator('.review-note, .stacked-comment-box').allTextContents()).map(
+      (text) => text.match(/The \w+ note\.|Answering the first\./)?.[0],
+    );
+    expect(order).toEqual(['The first note.', 'Answering the first.', 'The second note.']);
   });
 
   test('stacked mode toggles between side-by-side and inline diffs', async ({ page }) => {
@@ -1406,8 +1435,8 @@ test.describe('Review Workflow E2E', () => {
       .first()
       .click({ position: { x: 8, y: 8 } });
     await expect(page.locator('.stacked-comment-form')).toBeVisible({ timeout: 3000 });
-    await page.locator('.stacked-comment-form .stacked-comment-ta').fill('Inline deletion comment');
-    await page.locator('.stacked-comment-form .stacked-comment-save').click();
+    await page.locator('.stacked-comment-form .comment-form-text').fill('Inline deletion comment');
+    await page.locator('.stacked-comment-form .save-btn').click();
     await expect(page.locator('#comment-count')).toHaveText('2');
     await expect(
       testFile.locator('.stacked-comment-box', { hasText: 'Inline deletion comment' }),
@@ -1469,7 +1498,7 @@ test.describe('Review Workflow E2E', () => {
     expect(geometry.formWidth).toBeLessThan(geometry.cellWidth);
     expect(geometry.borderRadius).toBe('0px');
 
-    const textarea = form.locator('.stacked-comment-ta');
+    const textarea = form.locator('.comment-form-text');
     await textarea.fill('x'.repeat(500));
     const scroll = await textarea.evaluate((node) => ({
       scrollWidth: node.scrollWidth,
@@ -1574,8 +1603,8 @@ test.describe('Review Workflow E2E', () => {
     await page.mouse.up();
 
     await expect(page.locator('.stacked-comment-form')).toBeVisible({ timeout: 3000 });
-    await page.locator('.stacked-comment-form .stacked-comment-ta').fill('Selected stacked range');
-    await page.locator('.stacked-comment-form .stacked-comment-save').click();
+    await page.locator('.stacked-comment-form .comment-form-text').fill('Selected stacked range');
+    await page.locator('.stacked-comment-form .save-btn').click();
 
     await expect(page.locator('#comment-count')).toHaveText('1');
     const line = await page.evaluate(
