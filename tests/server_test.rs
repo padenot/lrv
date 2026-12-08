@@ -1044,6 +1044,23 @@ async fn test_delete_discussion_without_agent_and_public_mode() {
 }
 
 #[tokio::test]
+async fn model_discovery_refuses_public_mode() {
+    let mut state = review_note_state();
+    Arc::make_mut(&mut state.context).is_public = true;
+    let app = lrv::server::create_router(state, false);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/agent/models")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn launch_validates_requests_and_refuses_public_untrusted_or_attached() {
     let state = review_note_state();
     let app = lrv::server::create_router(state.clone(), false);

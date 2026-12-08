@@ -280,3 +280,11 @@ export type LaunchRequest = {
   model: string;
   effort: string;
 };
+
+export type AgentModel = {
+  id: string;
+  label: string;
+  efforts: string[];
+  default_effort?: string;
+};
+export type AgentModels = Record<LaunchRequest['provider'], { models: AgentModel[] } | null>;

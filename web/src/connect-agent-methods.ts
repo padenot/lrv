@@ -1,6 +1,6 @@
 import { $ } from './dom';
-import { launchAgent } from './api';
-import type { AgentState, AppContext, LaunchRequest } from './types/app';
+import { fetchAgentModels, launchAgent } from './api';
+import type { AgentModels, AgentState, AppContext, LaunchRequest } from './types/app';
 
 const storageKey = 'lrv.connect-agent';
 
@@ -31,25 +31,66 @@ export class ConnectAgentMethods {
     const popover = $<HTMLElement>('#connect-agent-popover')!;
     const form = $<HTMLFormElement>('#connect-agent-form')!;
     const provider = $<HTMLSelectElement>('#agent-provider')!;
-    const model = $<HTMLInputElement>('#agent-model')!;
-    const effort = $<HTMLInputElement>('#agent-effort')!;
+    const model = $<HTMLSelectElement>('#agent-model')!;
+    const customModel = $<HTMLInputElement>('#agent-model-custom')!;
+    const effort = $<HTMLSelectElement>('#agent-effort')!;
+    const customEffort = $<HTMLInputElement>('#agent-effort-custom')!;
+    let catalogs: AgentModels = { claude: null, codex: null };
+    let catalogRequest: Promise<void> | undefined;
     const error = $<HTMLElement>('#agent-launch-error')!;
     const submit = $<HTMLButtonElement>('#agent-launch-submit')!;
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || 'null') as LaunchRequest | null;
       if (saved) {
         provider.value = saved.provider === 'codex' ? 'codex' : 'claude';
-        model.value = typeof saved.model === 'string' ? saved.model : '';
-        effort.value = typeof saved.effort === 'string' ? saved.effort : '';
+        customModel.value = typeof saved.model === 'string' ? saved.model : '';
+        customEffort.value = typeof saved.effort === 'string' ? saved.effort : '';
       }
     } catch {
       /* Storage may be unavailable. */
     }
     const values = (): LaunchRequest => ({
       provider: provider.value as LaunchRequest['provider'],
-      model: model.value.trim(),
-      effort: effort.value.trim(),
+      model: (model.value === '__custom__' ? customModel.value : model.value).trim(),
+      effort: (effort.hidden ? customEffort.value : effort.value).trim(),
     });
+    const fillEfforts = (selected: string) => {
+      const catalog = catalogs[provider.value as LaunchRequest['provider']];
+      effort.hidden = catalog === null;
+      customEffort.hidden = catalog !== null;
+      customEffort.disabled = catalog !== null;
+      if (!catalog) {
+        customEffort.value = selected;
+        return;
+      }
+      const chosen = catalog.models.find((entry) => entry.id === model.value);
+      const efforts = chosen?.efforts ?? [
+        ...new Set(catalog.models.flatMap((entry) => entry.efforts)),
+      ];
+      effort.replaceChildren(new Option('default', ''));
+      for (const value of efforts) {
+        effort.add(
+          new Option(value + (value === chosen?.default_effort ? ' (default)' : ''), value),
+        );
+      }
+      effort.value = efforts.includes(selected) ? selected : '';
+    };
+    const fillModels = (selected: string, selectedEffort: string) => {
+      const catalog = catalogs[provider.value as LaunchRequest['provider']];
+      model.replaceChildren(...(catalog ? [new Option('default', '')] : []));
+      for (const entry of catalog?.models ?? []) {
+        model.add(new Option(entry.label, entry.id));
+      }
+      model.add(new Option('Custom…', '__custom__'));
+      const known = catalog?.models.some((entry) => entry.id === selected);
+      model.value = !catalog || (selected && !known) ? '__custom__' : selected;
+      customModel.value = known ? '' : selected;
+      customModel.hidden = model.value !== '__custom__';
+      customModel.disabled = customModel.hidden;
+      fillEfforts(selectedEffort);
+    };
+    // Keep saved values usable by the direct Connect button before fetching.
+    fillModels(customModel.value, customEffort.value);
     const save = () => {
       try {
         localStorage.setItem(storageKey, JSON.stringify(values()));
@@ -57,13 +98,36 @@ export class ConnectAgentMethods {
         /* Storage may be unavailable. */
       }
     };
-    form.addEventListener('input', save);
+    provider.addEventListener('change', () => {
+      const previous = values();
+      fillModels(previous.model, previous.effort);
+    });
+    model.addEventListener('change', () => {
+      customModel.hidden = model.value !== '__custom__';
+      customModel.disabled = customModel.hidden;
+      fillEfforts(values().effort);
+    });
+    form.addEventListener('input', (event) => {
+      if (event.target !== model && event.target !== provider) {
+        save();
+      }
+    });
     form.addEventListener('change', save);
     const open = (message: string) => {
       popover.hidden = false;
       options.setAttribute('aria-expanded', 'true');
       error.textContent = message;
       provider.focus();
+      catalogRequest ??= fetchAgentModels()
+        .then((result) => {
+          const current = values();
+          catalogs = result;
+          fillModels(current.model, current.effort);
+          save();
+        })
+        .catch(() => {
+          // Retain free-text controls when discovery is unavailable.
+        });
     };
     const close = () => {
       popover.hidden = true;
