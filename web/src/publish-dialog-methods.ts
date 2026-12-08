@@ -311,19 +311,14 @@ export class PublishDialogMethods {
       }
       const preview = el('div');
       panel.appendChild(preview);
-      // Only the reply itself is published, not the note it answers.
+      // The preview shows only the reply itself, not the note it answers. The server still needs
+      // `in_reply_to` to thread replies to Phabricator comments.
       const plainComments = comments.map(({ in_reply_to: _note, ...comment }) => comment);
       void this.renderSubmitComments(preview, plainComments).then(() => {
         if (generation !== rendering) {
           preview.remove();
         }
       });
-      panel.appendChild(
-        el('p', {
-          className: 'submit-publish-note',
-          text: `Any unsubmitted drafts you have on ${revision.id} are published.`,
-        }),
-      );
       updateButton();
       publish = async () => {
         if (publishButton.disabled || publishButton.hidden) {
@@ -338,7 +333,7 @@ export class PublishDialogMethods {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               revision: revision.id,
-              comments: plainComments,
+              comments,
               overall_comment: tabState.overall,
               action: tabState.action,
             }),
