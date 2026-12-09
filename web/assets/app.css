@@ -1947,12 +1947,12 @@ body {
 .series-commit {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 6px 12px;
+  gap: 4px;
+  padding: 6px 8px 6px 4px;
   cursor: pointer;
   /* Constant width: only the colour changes, so selecting a commit cannot
      move the row's content. */
-  border-left: 4px solid transparent;
+  border-left: 3px solid transparent;
   transition: background 0.1s;
 }
 
@@ -1963,14 +1963,13 @@ body {
 .series-commit.active {
   border-left-color: var(--accent-color, #f97316);
   background: var(--bg-elevated);
-  font-weight: 600;
 }
 
 .series-commit-num {
   font-size: 10px;
   font-weight: 700;
   color: var(--text-secondary);
-  min-width: 16px;
+  min-width: 12px;
   padding-top: 2px;
 }
 
@@ -2266,7 +2265,7 @@ body:not(.agent-attached) .discuss-hint {
 }
 
 .series-commit.revision-closed {
-  opacity: 0.55;
+  opacity: 0.85;
 }
 
 /* Waiting on the viewer's review: the only amber thing in the strip. */
