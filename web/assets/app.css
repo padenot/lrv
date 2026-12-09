@@ -541,24 +541,38 @@ body {
 }
 
 .file-list-toolbar {
-  display: grid;
-  gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 10px;
 }
 
 .file-list-toolbar-actions {
   display: flex;
-  gap: 6px;
+  gap: 4px;
+  flex: none;
 }
 
 .file-list-toolbar-actions .btn-secondary {
-  flex: 1;
-  padding: 5px 8px;
-  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+}
+
+.file-list-toolbar-actions svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .file-list-filter {
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   background: var(--bg-elevated);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
