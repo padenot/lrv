@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { gitDiff, lrvEnv, startLrv, type LrvServer } from '../lrv-server';
+import { isolateConfig } from '../test-config';
 
 const execAsync = promisify(exec);
 
@@ -109,12 +110,13 @@ async function stopServer(): Promise<void> {
 test.describe.configure({ mode: 'serial', timeout: 120000 });
 
 test.describe('Perf Bench', () => {
-  test.beforeEach(async () => {
+  test.beforeEach(async ({ page }) => {
     const suffix = `${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e9)}`;
     testRepoPath = path.join(os.tmpdir(), `lrv-perf-${suffix}`);
     const setupScript = path.resolve(__dirname, '../setup-test-repo.sh');
     await execAsync(`"${setupScript}" "${testRepoPath}"`);
     await startServer();
+    await isolateConfig(page);
   });
 
   test.afterEach(async () => {
