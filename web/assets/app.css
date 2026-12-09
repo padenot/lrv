@@ -302,7 +302,7 @@ body {
 .agent-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 500;
@@ -2212,16 +2212,44 @@ body:not(.agent-attached) .discuss-hint {
     animation: none;
   }
 }
+/* The split button and the badge share one cell, sized to the wider of the
+   two, so swapping them doesn't move the other header buttons. */
+.agent-slot {
+  display: grid;
+}
+.agent-slot[hidden] {
+  display: none;
+}
+.agent-slot > * {
+  grid-area: 1 / 1;
+}
+/* Fill the cell like a button so the badge doesn't float in empty space. */
+.agent-slot > .agent-badge {
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-elevated);
+  font-size: 12px;
+}
+.agent-slot #connect-agent {
+  flex: 1;
+}
+.agent-slot > .connect-agent-split[hidden],
+.agent-slot > .agent-badge[hidden] {
+  display: flex;
+  visibility: hidden;
+}
 .connect-agent-split {
   position: relative;
   display: flex;
-  gap: 4px;
 }
 .connect-agent-split[hidden],
 #connect-agent-popover[hidden] {
   display: none;
 }
 .header #connect-agent-options {
+  border-left: 1px solid rgb(255 255 255 / 35%);
   display: flex;
   align-items: center;
   padding: 6px 7px;

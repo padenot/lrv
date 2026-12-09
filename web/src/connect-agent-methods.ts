@@ -13,8 +13,9 @@ export class ConnectAgentMethods {
     const active = state.attached || state.launch === 'running';
     const split = $<HTMLElement>('#connect-agent-split')!;
     const badge = $<HTMLElement>('#agent-status')!;
-    split.hidden = !available || active;
-    badge.hidden = !available || !active;
+    $<HTMLElement>('#agent-slot')!.hidden = !available;
+    split.hidden = active;
+    badge.hidden = !active;
     const busy = state.busy || (!state.attached && state.launch === 'running');
     badge.classList.toggle('busy', busy);
     badge.title = busy ? 'The agent is working' : 'The agent is waiting for discussion comments';
