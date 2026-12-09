@@ -439,6 +439,7 @@ export class StackedViewMethods {
       themeType: themeTypeFor(this.config.color_scheme),
       lineHoverHighlight: 'both',
       hunkSeparators: 'line-info-basic',
+      itemMetrics: { hunkSeparatorHeight: 24 },
       collapsedContextThreshold: 1,
       expansionLineCount: STACKED_EXPANSION_LINES,
       stickyHeaders: true,
@@ -1174,6 +1175,8 @@ export class StackedViewMethods {
         --diffs-bg-selection-override: var(--accent-color);
         --diffs-bg-selection-number-override: var(--accent-color);
       }
+      [data-separator="line-info-basic"] { height: 24px; }
+      [data-separator="line-info-basic"] [data-expand-button] svg { width: 12px; height: 12px; }
       [data-line-annotation] { padding: 8px 12px; }
       [data-interactive-line-numbers] { cursor: pointer; }
     `;
