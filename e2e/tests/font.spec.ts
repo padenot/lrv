@@ -87,6 +87,32 @@ test.describe('Editor Font', () => {
     expect(fontFamily.toLowerCase()).not.toContain('inter');
   });
 
+  test('configured font is applied and updated in both diff views', async ({ page }) => {
+    await isolateConfig(page, { font: 'monospace, serif' });
+    await page.goto(server!.url + '/', { waitUntil: 'load' });
+    await page.waitForSelector('.monaco-editor .view-lines', { timeout: 15000 });
+    const monacoFont = () =>
+      page
+        .locator('.monaco-editor .view-lines')
+        .first()
+        .evaluate((el) => getComputedStyle(el).fontFamily);
+    const stackedFont = () =>
+      page
+        .locator('.stacked-code-view diffs-container [data-line]')
+        .first()
+        .evaluate((el) => getComputedStyle(el).fontFamily);
+    await expect.poll(monacoFont).toContain('serif');
+    await page.locator('#toggle-stacked').click();
+    await expect.poll(stackedFont).toContain('serif');
+    await page.locator('#settings-btn').click();
+    await page.locator('#font').fill('Menlo, monospace');
+    await page.locator('.help-modal .save-btn').click();
+    await expect(page.locator('#font')).toHaveCount(0);
+    await expect.poll(stackedFont).toContain('Menlo');
+    await page.locator('#toggle-stacked').click();
+    await expect.poll(monacoFont).toContain('Menlo');
+  });
+
   test('ligatures setting applies to Monaco and stacked views', async ({ page }) => {
     const url = server!.url + '/';
     const disabled = '"calt" 0, "liga" 0';

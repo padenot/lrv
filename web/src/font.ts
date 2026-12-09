@@ -27,6 +27,10 @@ export function monoFontStack(font: string | null | undefined): string {
   return `'${name}', ${MONO_FALLBACK}`;
 }
 
+export function applyMonoFont(font: string | null | undefined) {
+  document.documentElement.style.setProperty('--font-mono', monoFontStack(font));
+}
+
 export function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
