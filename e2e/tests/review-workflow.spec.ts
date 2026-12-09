@@ -1574,6 +1574,20 @@ test.describe('Review Workflow E2E', () => {
     await expect(page.locator('text=Saved!')).toBeVisible({ timeout: 2000 });
   });
 
+  test('theme selection previews immediately and cancel restores it', async ({ page }) => {
+    await openApp(page);
+    const color = () =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue('--text-primary').trim(),
+      );
+    const original = await color();
+    await page.locator('#settings-btn').click();
+    await page.locator('#color-scheme').selectOption('vs');
+    await expect.poll(color).toBe('#333333');
+    await page.locator('.cancel-btn').click();
+    await expect.poll(color).toBe(original);
+  });
+
   test('saving settings resets the view toggle label to the split view setting', async ({
     page,
   }) => {

@@ -51,6 +51,7 @@ export class DialogMethods {
   declare userThemes: AppContext['userThemes'];
   declare isStacked: boolean;
   declare showStackedView: () => void;
+  declare previewStackedTheme: (theme: string) => void;
 
   showKeyboardHelp() {
     const { overlay, modal, body, close } = openModal({
@@ -126,6 +127,11 @@ export class DialogMethods {
       titleId: 'settings-title',
       modalClass: 'help-modal',
       footerContent,
+      onClose: () => {
+        monaco.editor.setTheme(this.config.color_scheme);
+        this.applyThemeToUI(this.config.color_scheme);
+        this.previewStackedTheme(this.config.color_scheme);
+      },
     });
 
     const form = el('form', { className: 'settings-form' });
@@ -310,6 +316,13 @@ export class DialogMethods {
     const colorField = form.querySelector<HTMLSelectElement>('#color-scheme');
     if (colorField) {
       colorField.value = currentColorScheme;
+      const previewTheme = () => {
+        monaco.editor.setTheme(colorField.value);
+        this.applyThemeToUI(colorField.value);
+        this.previewStackedTheme(colorField.value);
+      };
+      colorField.addEventListener('input', previewTheme);
+      colorField.addEventListener('change', previewTheme);
     }
 
     const save = async () => {
