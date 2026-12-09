@@ -2411,7 +2411,7 @@ body:not(.agent-attached) .discuss-hint {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 16px;
+  padding: 6px 16px 6px 6px;
   border-bottom: 1px solid var(--border-color);
   background: var(--bg-secondary);
   font-size: 12px;
