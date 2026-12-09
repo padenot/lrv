@@ -97,6 +97,7 @@ export class CommitMethods {
     const currentDraft = this.commitMessageDrafts.get(commitIdx);
     const discussions = this.discussionManager.getForFile('(commit)');
     const comments = this.commentManager.getCommentsForFileIndexed('(commit)');
+    const notes = this.reviewNoteManager.getNotesForFile('(commit)');
     const card = el('div', { className: 'commit-message-card' });
     card.appendChild(
       el('div', { className: 'commit-message-card-header' }, [
@@ -147,14 +148,16 @@ export class CommitMethods {
       };
       const thread = comments.filter(({ comment }) => underLine(comment));
       const lineDiscussions = discussions.filter(underLine);
+      const lineNotes = notes.filter(underLine);
       const draft = currentDraft && underLine(currentDraft) ? currentDraft : null;
-      if (thread.length > 0 || lineDiscussions.length > 0 || draft) {
+      if (thread.length > 0 || lineDiscussions.length > 0 || lineNotes.length > 0 || draft) {
         const threadEl = el('div', { className: 'commit-message-thread' });
         thread
           .filter(({ comment }) => comment !== draft?.editComment)
           .forEach(({ comment, index }) =>
             threadEl.appendChild(this.buildCommitLineComment(comment, index)),
           );
+        lineNotes.forEach((note) => threadEl.appendChild(this.buildReviewNoteNode(note)));
         lineDiscussions.forEach((discussion) =>
           threadEl.appendChild(this.buildDiscussionNode(discussion)),
         );
@@ -351,126 +354,7 @@ export class CommitMethods {
     clearEl(viewEl);
     viewEl.style.display = '';
 
-    const rev = this.diff?.commit_hash ?? '';
-    if (rev) {
-      viewEl.appendChild(el('div', { className: 'commit-view-hash', text: rev }));
-    }
-
-    const fileOrder = new Map(this.files.map((file, index) => [file.path, index]));
-    const order = (entry: ReviewComment) =>
-      entry.file === '(commit)' ? -1 : (fileOrder.get(entry.file) ?? this.files.length);
-    const compare = (a: ReviewComment, b: ReviewComment) =>
-      order(a) - order(b) || commentStartLine(a) - commentStartLine(b);
-    const comments = this.commentManager
-      .getCommentsForCommitIndexed()
-      .sort((a, b) => compare(a.comment, b.comment));
-    const notes = this.reviewNoteManager.getNotesForCommit().sort(compare);
-    const discussions = this.discussionManager.getForCommit().sort(compare);
-    const threadsByNote = new Map<ReviewNote, Discussion[]>();
-    const standalone: Discussion[] = [];
-    for (const discussion of discussions) {
-      const target = discussion.note;
-      const note =
-        target &&
-        notes.find(
-          (note) =>
-            note.file === discussion.file &&
-            note.side === discussion.side &&
-            (target.id
-              ? note.id === target.id
-              : note.body === target.body &&
-                (note.origin ?? 'agent') === (target.origin ?? 'agent')),
-        );
-      if (note) {
-        const threads = threadsByNote.get(note) ?? [];
-        threads.push(discussion);
-        threadsByNote.set(note, threads);
-      } else {
-        standalone.push(discussion);
-      }
-    }
-    const agentNotes = notes.filter((note) => (note.origin ?? 'agent') === 'agent');
-    const hostNotes = notes.filter((note) => note.origin === 'host');
-
-    const appendSection = (title: string, rows: HTMLElement[]) => {
-      if (rows.length === 0) {
-        return;
-      }
-      viewEl.appendChild(
-        el('section', { className: 'overview-section' }, [el('h3', { text: title }), ...rows]),
-      );
-    };
-    const buildNoteRow = (note: ReviewNote) =>
-      el('div', { className: 'overview-note' }, [
-        this.buildOverviewLocation(note),
-        this.buildReviewNoteNode(note),
-        ...(threadsByNote.get(note) ?? []).map((thread) => this.buildDiscussionNode(thread)),
-      ]);
-    appendSection('Your comments', [
-      ...comments.map(({ comment, index }) => this.buildOverviewCommentRow(comment, index)),
-      ...standalone.map((thread) =>
-        el('div', { className: 'overview-discussion' }, [
-          this.buildOverviewLocation(thread),
-          this.buildDiscussionNode(thread),
-        ]),
-      ),
-    ]);
-    appendSection('Agent notes', agentNotes.map(buildNoteRow));
-    appendSection('Phabricator / GitHub', hostNotes.map(buildNoteRow));
-    if (comments.length === 0 && notes.length === 0 && discussions.length === 0) {
-      viewEl.appendChild(el('div', { className: 'overview-empty', text: 'No comments yet.' }));
-      viewEl.appendChild(
-        el('div', {
-          className: 'overview-help',
-          text: this.diff?.commit_message
-            ? 'Click the commit title above to comment on its message, or select a file to comment on code.'
-            : 'No commit message available. Select a file to comment on code.',
-        }),
-      );
-    }
+    viewEl.appendChild(el('div', { className: 'commit-view-empty', text: 'No changed files.' }));
     this.renderFileList();
-  }
-
-  private buildOverviewLocation(entry: ReviewComment) {
-    if (entry.file === '(commit)') {
-      return el('div', {
-        className: 'overview-location',
-        text:
-          !this.diff?.commit_message && commentStartLine(entry) === 1
-            ? 'Summary'
-            : `Commit message line ${commentLineLabel(entry)}`,
-      });
-    }
-    const location = el('button', {
-      className: 'overview-location',
-      text: `${entry.file}:${commentLineLabel(entry)}${entry.side === 'old' ? ' (old)' : ''}`,
-      attrs: { type: 'button' },
-    });
-    // Open the file in the current view, scrolled to the line the entry sits under.
-    location.onclick = () => {
-      const index = this.files.findIndex((file) => file.path === entry.file);
-      if (index < 0) {
-        return;
-      }
-      const line = commentEndLine(entry);
-      if (this.isStacked) {
-        void this.revealLineInStacked(index, entry.side, line);
-      } else {
-        void this.loadFile(index, { side: entry.side, line });
-      }
-    };
-    return location;
-  }
-
-  private buildOverviewCommentRow(comment: ReviewComment, index: number) {
-    const del = el('button', { className: 'btn-danger', text: 'Delete' });
-    del.onclick = () => this.commentManager.removeComment(index);
-    return el('div', { className: 'overview-comment' }, [
-      this.buildOverviewLocation(comment),
-      el('div', { className: 'overview-comment-content' }, [
-        el('div', { className: 'overview-comment-body', text: commentDisplayText(comment) }),
-        del,
-      ]),
-    ]);
   }
 }

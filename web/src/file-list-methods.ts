@@ -215,8 +215,7 @@ export class FileListMethods {
 
   renderFileList() {
     const list = document.getElementById('file-list');
-    const summaryHost = document.getElementById('overall-review-summary');
-    if (!list || !summaryHost) {
+    if (!list) {
       return;
     }
 
@@ -225,10 +224,7 @@ export class FileListMethods {
     this.fileTree?.cleanUp();
     this.fileTree = null;
     clearEl(list);
-    clearEl(summaryHost);
     list.classList.add('file-tree', 'file-tree-root');
-
-    this.renderCommitRow(summaryHost);
 
     if (!this.files.length) {
       list.appendChild(
@@ -316,43 +312,6 @@ export class FileListMethods {
         tree.scrollToPath(selectedPath, { focus: true, offset: 'nearest' });
       }
     });
-  }
-
-  private renderCommitRow(host: HTMLElement) {
-    const hasCommit = this.diff !== null;
-    if (!hasCommit) {
-      return;
-    }
-
-    const li = el('li', {
-      className: `tree-row tree-row-summary ${this.currentFileIsCommit ? 'active' : ''}`,
-      attrs: { 'data-commit': '1' },
-    });
-
-    const reviewNoteCount = this.reviewNoteManager.getNotesForCommit().length;
-    const label = 'Overview';
-
-    const left = el('span', { className: 'file-left' }, [
-      el('span', { className: 'file-name summary-file-name', text: label }),
-    ]);
-    const commentCount = this.commentManager.getCommentsForCommitIndexed().length + reviewNoteCount;
-    if (commentCount > 0) {
-      left.appendChild(el('span', { className: 'file-comment-badge', text: String(commentCount) }));
-    }
-
-    const rowButton = el(
-      'button',
-      {
-        className: 'tree-row-content tree-row-button summary-row-button',
-        attrs: { type: 'button', 'aria-label': 'Review overview' },
-      },
-      [left],
-    );
-    rowButton.onclick = () => {
-      this.loadCommitView();
-    };
-    li.appendChild(rowButton);
-    host.appendChild(li);
   }
 
   private renderSummary(visibleFiles: number) {

@@ -155,14 +155,6 @@ for (const stacked of [false, true]) {
             });
             await page.waitForTimeout(250);
             await expect.poll(isCollapsed).toBe(true);
-            await page.getByRole('button', { name: 'Review overview', exact: true }).click();
-            const note = page.locator('.commit-view .review-note', {
-              hasText: 'Initial hidden note',
-            });
-            await note.locator('..').locator('.overview-location').click();
-            await expect(
-              container.getByText('Initial hidden note', { exact: true }),
-            ).toBeInViewport();
             return;
           }
           await page.evaluate(
@@ -220,12 +212,6 @@ for (const stacked of [false, true]) {
             await expect(container.locator('.comment-form-text')).toBeVisible();
             await container.getByRole('button', { name: 'Cancel', exact: true }).click();
           }
-          // Overview navigation must reveal and scroll, including after returning to the file.
-          await page.getByRole('button', { name: 'Review overview', exact: true }).click();
-          const note = page.locator('.commit-view .review-note', { hasText: 'Live hidden note' });
-          await note.locator('..').locator('.overview-location').click();
-          await expect(container.getByText('Live hidden note', { exact: true })).toBeInViewport();
-          await expect(container.getByText('Hidden discussion', { exact: true })).toBeAttached();
           if (!stacked) {
             // A later diff recompute must preserve the user's new position.
             await page.waitForTimeout(250);

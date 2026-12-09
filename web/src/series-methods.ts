@@ -298,7 +298,6 @@ export class SeriesMethods {
     if (!series) {
       return;
     }
-    const showCommitMessage = this.currentFileIsCommit;
     const clamped = Math.max(0, Math.min(idx, series.commits.length - 1));
     const generation = ++this.commitLoadGeneration;
     this.commitLoadController?.abort();
@@ -353,13 +352,13 @@ export class SeriesMethods {
     this.stats = diffData.stats;
     this._eagerPrefetchStarted = false;
 
-    this.currentFileIsCommit = showCommitMessage;
+    this.currentFileIsCommit = false;
 
     this.renderSeriesNav();
     this.renderFileList();
     this.renderProjectInfo();
 
-    if (showCommitMessage) {
+    if (this.files.length === 0) {
       this.loadCommitView();
     } else if (this.isStacked) {
       await this.renderStackedView();

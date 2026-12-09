@@ -651,16 +651,12 @@ export class MonacoApp {
           this.renderFileList();
           return;
         }
-        if (li.dataset.commit === '1') {
-          this.loadCommitView();
-        } else {
-          const index = Number(li.dataset.index ?? -1);
-          if (index >= 0) {
-            if (this.isStacked) {
-              void this.scrollToFileInStacked(index);
-            } else {
-              this.loadFile(index);
-            }
+        const index = Number(li.dataset.index ?? -1);
+        if (index >= 0) {
+          if (this.isStacked) {
+            void this.scrollToFileInStacked(index);
+          } else {
+            this.loadFile(index);
           }
         }
       }

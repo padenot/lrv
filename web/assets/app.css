@@ -855,72 +855,7 @@ body {
   font-size: 12px;
 }
 
-.commit-view-hash {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-secondary);
-  margin-bottom: 10px;
-}
-
-.overview-section {
-  margin-top: 24px;
-}
-
-.overview-section h3 {
-  font-size: 14px;
-}
-
-.overview-comment {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  margin-bottom: 8px;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  background: var(--bg-elevated);
-}
-
-.overview-location {
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
-button.overview-location {
-  align-self: flex-start;
-  border: 0;
-  padding: 0;
-  background: none;
-  cursor: pointer;
-  text-align: left;
-  text-decoration: underline;
-}
-
-.overview-comment-content {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.overview-comment-body {
-  white-space: pre-wrap;
-  font-family: var(--font-sans);
-  font-size: 13px;
-  flex: 1;
-}
-
-.overview-comment .btn-danger {
-  font-size: 11px;
-  padding: 4px 8px;
-}
-
-.overview-note .review-note {
-  height: auto;
-  margin: 4px 0 8px;
-}
-
-.overview-empty {
+.commit-view-empty {
   color: var(--text-secondary);
   font-size: 12px;
   padding: 8px 0;
