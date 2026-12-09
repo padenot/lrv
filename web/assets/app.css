@@ -2038,11 +2038,11 @@ body {
 }
 
 .delta-add {
-  color: #22c55e;
+  color: color-mix(in srgb, #22c55e 65%, var(--text-primary));
 }
 
 .delta-del {
-  color: #ef4444;
+  color: color-mix(in srgb, #ef4444 65%, var(--text-primary));
 }
 
 .series-author {
