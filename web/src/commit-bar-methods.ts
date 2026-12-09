@@ -229,11 +229,12 @@ export class CommitBarMethods {
     }
     // Match the commit strip's placeholder for a commit without a message.
     appendLinkifiedText(title, message.split('\n')[0] || (hash ? '(no message)' : ''));
-    context.append(
-      title,
-      el('span', { attrs: { id: 'commit-bar-hash', title: hash }, text: hash.slice(0, 8) }),
-      el('span', { attrs: { id: 'commit-revision' } }),
-    );
+    context.appendChild(title);
+    const hashEl = document.getElementById('commit-bar-hash');
+    if (hashEl) {
+      hashEl.title = hash;
+      hashEl.textContent = hash.slice(0, 8);
+    }
     this.renderCommitMessagePanel();
     this.updatePublishButton();
     this.updateRequestReviewButton();
