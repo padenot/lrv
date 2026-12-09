@@ -329,8 +329,18 @@
           title="The agent is waiting for discussion comments"
           >Connected</span
         >
-        <button id="submit-lgtm" title="Finish with LGTM and no comments">LGTM</button>
-        <button id="submit-review">Finish</button>
+        <button
+          id="submit-lgtm"
+          title="Finish immediately with LGTM on an empty review. Opens the Finish dialog if there’s feedback to review."
+        >
+          LGTM
+        </button>
+        <button
+          id="submit-review"
+          title="Review queued comments and optionally add overall feedback before finishing."
+        >
+          Finish
+        </button>
       </div>
     </div>
     <div id="store-error-banner" class="store-error-banner" role="alert" style="display: none">
