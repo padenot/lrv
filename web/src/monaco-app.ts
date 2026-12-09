@@ -543,8 +543,45 @@ export class MonacoApp {
 
     // Apply surface/text colors from the theme definition's color tokens where
     // available, then fall back to DOM-derived values.
-    const themeColors: Record<string, string> =
-      (defs[themeName] as unknown as { colors?: Record<string, string> })?.colors ?? {};
+    // Monaco's built-in themes are not in UI_THEME_DEFS. Give them explicit
+    // UI colors so switching themes never retains the previous foreground.
+    const builtInColors: Record<string, Record<string, string>> = {
+      vs: {
+        'editor.background': '#ffffff',
+        'editor.foreground': '#333333',
+        'editor.lineHighlightBackground': '#f3f3f3',
+        'editorLineNumber.foreground': '#595959',
+        'editorGroup.border': '#d4d4d4',
+      },
+      'vs-dark': {
+        'editor.background': '#1e1e1e',
+        'editor.foreground': '#d4d4d4',
+        'editor.lineHighlightBackground': '#252526',
+        'editorLineNumber.foreground': '#a0a0a0',
+        'editorGroup.border': '#454545',
+      },
+      'hc-black': {
+        'editor.background': '#000000',
+        'editor.foreground': '#ffffff',
+        'editor.lineHighlightBackground': '#000000',
+        'editorLineNumber.foreground': '#ffffff',
+        'editorGroup.border': '#ffffff',
+      },
+      'hc-light': {
+        'editor.background': '#ffffff',
+        'editor.foreground': '#292929',
+        'editor.lineHighlightBackground': '#ffffff',
+        'editorLineNumber.foreground': '#292929',
+        'editorGroup.border': '#292929',
+      },
+    };
+    const definition = defs[themeName] as (typeof defs)[string] & {
+      colors?: Record<string, string>;
+    };
+    const themeColors: Record<string, string> = {
+      ...(builtInColors[definition?.base ?? themeName] ?? {}),
+      ...definition?.colors,
+    };
 
     const fromTheme = (token: string) => themeColors[token] ?? '';
 
