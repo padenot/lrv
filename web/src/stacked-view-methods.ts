@@ -511,6 +511,8 @@ export class StackedViewMethods {
       unsafeCSS: this.stackedDiffsCss(),
     };
     const view = new CodeView<StackedAnnotation>(options, workerPool);
+    // Render ahead so syntax highlighting starts before lines enter the viewport.
+    view.config.overscrollSize = 1200;
     this.stackedCodeView = view;
     this.stackedViewOptions = options;
     view.setup(codeViewRoot);
