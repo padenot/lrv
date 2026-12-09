@@ -21,7 +21,6 @@ import { MOD_KEY_LABEL } from './platform';
 import {
   commentDisplayText,
   commentEndLine,
-  commentLineLabel,
   type CommentLine,
   type ReviewComment,
 } from './comments';
@@ -940,12 +939,12 @@ export class StackedViewMethods {
     const box = el('div', {
       className: reply ? 'stacked-comment-box stacked-comment-reply' : 'stacked-comment-box',
     });
-    const meta = el('div', {
-      className: 'stacked-comment-meta',
-      text: reply
-        ? `Reply${reply.author ? ` to ${reply.author}` : ''}`
-        : `${comment.side} line ${commentLineLabel(comment)}`,
-    });
+    const meta = reply
+      ? el('div', {
+          className: 'stacked-comment-meta',
+          text: `Reply${reply.author ? ` to ${reply.author}` : ''}`,
+        })
+      : null;
     const body = el('div', {
       className: 'stacked-comment-body',
       text: commentDisplayText(comment),
@@ -973,13 +972,13 @@ export class StackedViewMethods {
         ],
         onCancel: () => this.renderStackedComments(),
       });
-      box.replaceChildren(meta, form.root);
+      box.replaceChildren(...(meta ? [meta] : []), form.root);
       form.textarea.focus();
     });
     del.addEventListener('click', () => this.commentManager.removeComment(index));
 
     actions.append(edit, del);
-    box.append(meta, body, actions);
+    box.append(...(meta ? [meta] : []), body, actions);
     return box;
   }
 
