@@ -7,7 +7,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/padenot/lrv"
 readme = "README.md"
 # Explicit include overrides .gitignore for generated code-split bundles.
-include = ["/src/**", "/web/**", "/build.rs", "/Cargo.lock", "/README.md", "/LICENSE*", "/package.json", "/package-lock.json", "/rolldown.config.mjs", "/tsconfig.web.json"]
+include = ["/src/**", "/skills/**", "/web/**", "/build.rs", "/Cargo.lock", "/README.md", "/LICENSE*", "/package.json", "/package-lock.json", "/rolldown.config.mjs", "/tsconfig.web.json"]
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ version }-{ target }.{ archive-format }"
@@ -34,28 +34,11 @@ moz-cli-version-check = "0.3.1"
 reqwest = { version = "0.13", default-features = false, features = ["form", "json", "rustls"] }
 rusqlite = { version = "0.40", features = ["bundled"] }
 sha1_smol = "1.0.1"
+fancy-regex = "0.20.2"
 
 [[bin]]
 name = "lrv"
 path = "src/main.rs"
-
-[[bin]]
-name = "parse_diff"
-path = "src/bin/parse_diff.rs"
-required-features = ["dev-tools"]
-
-[[bin]]
-name = "simulate_api"
-path = "src/bin/simulate_api.rs"
-required-features = ["dev-tools"]
-
-[[bin]]
-name = "lrv_show"
-path = "src/bin/lrv_show.rs"
-required-features = ["dev-tools"]
-
-[features]
-dev-tools = []
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util"] }

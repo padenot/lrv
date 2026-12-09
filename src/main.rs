@@ -1,16 +1,9 @@
-mod config;
-mod diff;
-mod github;
-mod phab_mcp;
-mod phabricator;
-mod server;
-mod skill;
-mod store;
-mod themes;
-
 use anyhow::{Context, Result};
 use clap::{ArgAction, Parser};
-use lrv::{agent, discovery, launch, netutil, output, types};
+use lrv::{
+    agent, config, diff, discovery, github, launch, netutil, output, phab_mcp, phabricator,
+    repository, server, skill, store, types,
+};
 use moz_cli_version_check::VersionChecker;
 use std::collections::HashMap;
 use std::env;
@@ -22,14 +15,13 @@ use std::time::Duration;
 use tokio::sync::{mpsc, Mutex, Notify};
 use tracing_subscriber::{filter::Targets, layer::SubscriberExt, util::SubscriberInitExt};
 
-use crate::output::OutputFormat;
-use crate::phabricator::{PhabricatorClient, Publisher, RevisionStatusInfo};
-use crate::server::{create_router, AppState};
-use crate::types::{
+use lrv::output::OutputFormat;
+use lrv::phabricator::{PhabricatorClient, Publisher, RevisionStatusInfo};
+use lrv::server::{create_router, AppState};
+use lrv::types::{
     assign_note_ids, tag_single_commit_notes, DiffResponse, PrInfo, ProjectContext, ReviewNote,
     Side,
 };
-use lrv::repository;
 
 fn get_project_context() -> ProjectContext {
     let current_directory = std::env::current_dir().ok();
@@ -435,7 +427,7 @@ impl Drop for Spinner {
 
 // Fetch all diffs for a jj series in one subprocess call and parse them.
 // Returns diffs in revset order (oldest first, matching --reversed).
-fn get_series_diffs_jj(revset: &str, working_dir: &str) -> Result<Vec<crate::types::DiffResponse>> {
+fn get_series_diffs_jj(revset: &str, working_dir: &str) -> Result<Vec<DiffResponse>> {
     let template = concat!(
         r#"concat("Commit ID: ", commit_id, "\nAuthor: ", author.name(), "#,
         r#"" <", author.email(), "> (", author.timestamp().format("%Y-%m-%d %H:%M:%S"), ")\n\n", indent("    ", description), "\n\n")"#
@@ -1523,7 +1515,7 @@ async fn main() -> Result<()> {
         notes_version: std::sync::Arc::new(tokio::sync::watch::channel(0).0),
         agent_token: Arc::from(agent_token.clone()),
         agent: agent::AgentChannel::new(agent::lease_from_env()),
-        launcher: lrv::launch::AgentLauncher::new(),
+        launcher: launch::AgentLauncher::new(),
         diffs: Arc::new(diffs),
         comments: Arc::new(Mutex::new(Vec::new())),
         overall_comment: Arc::new(Mutex::new(None)),
@@ -1544,7 +1536,7 @@ async fn main() -> Result<()> {
 
     // Eagerly prefetch old-side contents for all commits in background
     for i in 0..state.diffs.len() {
-        tokio::spawn(crate::server::prefetch_old_files(state.clone(), i));
+        tokio::spawn(server::prefetch_old_files(state.clone(), i));
     }
 
     // Determine bind addresses

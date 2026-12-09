@@ -5,6 +5,8 @@ import type { AppContext } from './types/app';
 
 export class CommitBarMethods {
   declare diff: AppContext['diff'];
+  declare commitMessageOpen: boolean;
+  declare buildCommitMessageCard: AppContext['buildCommitMessageCard'];
   declare seriesInfo: AppContext['seriesInfo'];
   declare currentCommitIdx: number;
   declare revisionIdFor: (idx: number) => string | null;
@@ -121,6 +123,57 @@ export class CommitBarMethods {
     this.updateRequestReviewButton();
   }
 
+  setupCommitMessagePanel() {
+    document.addEventListener(
+      'click',
+      (event) => {
+        const target = event.target as Element | null;
+        // Commit navigation preserves the panel, and modal clicks belong to the dialog.
+        if (
+          this.commitMessageOpen &&
+          !target?.closest('#commit-bar, #commit-strip .series-commit, .submit-modal-overlay')
+        ) {
+          this.toggleCommitMessage();
+        }
+      },
+      true,
+    );
+    document.addEventListener('keydown', (event) => {
+      if (
+        event.key === 'Escape' &&
+        this.commitMessageOpen &&
+        !document.querySelector('.submit-modal-overlay')
+      ) {
+        this.toggleCommitMessage();
+        document.getElementById('commit-bar-title')?.focus();
+      }
+    });
+  }
+
+  toggleCommitMessage() {
+    this.commitMessageOpen = !this.commitMessageOpen;
+    this.renderCommitMessagePanel();
+  }
+
+  renderCommitMessagePanel() {
+    const bar = document.getElementById('commit-bar');
+    if (!bar) {
+      return;
+    }
+    document.getElementById('commit-message-panel')?.remove();
+    const { message } = this.currentCommitInfo();
+    document
+      .querySelector('button#commit-bar-title')
+      ?.setAttribute('aria-expanded', String(this.commitMessageOpen && !!message));
+    if (this.commitMessageOpen && message) {
+      bar.appendChild(
+        el('div', { attrs: { id: 'commit-message-panel' } }, [
+          this.buildCommitMessageCard(message),
+        ]),
+      );
+    }
+  }
+
   renderCommitBar() {
     const bar = document.getElementById('commit-bar');
     const context = document.getElementById('commit-bar-context');
@@ -156,13 +209,32 @@ export class CommitBarMethods {
       );
       context.append(nav);
     }
-    const title = el('span', { attrs: { id: 'commit-bar-title', title: message } });
-    appendLinkifiedText(title, message.split('\n')[0] ?? '');
+    const title = message
+      ? el('button', {
+          attrs: {
+            id: 'commit-bar-title',
+            type: 'button',
+            title: message,
+            'aria-expanded': String(!!this.commitMessageOpen),
+            'aria-controls': 'commit-message-panel',
+          },
+        })
+      : el('span', { attrs: { id: 'commit-bar-title' } });
+    if (message) {
+      title.onclick = (event) => {
+        if (!(event.target as Element).closest('a.auto-link')) {
+          this.toggleCommitMessage();
+        }
+      };
+    }
+    // Match the commit strip's placeholder for a commit without a message.
+    appendLinkifiedText(title, message.split('\n')[0] || (hash ? '(no message)' : ''));
     context.append(
       title,
       el('span', { attrs: { id: 'commit-bar-hash', title: hash }, text: hash.slice(0, 8) }),
       el('span', { attrs: { id: 'commit-revision' } }),
     );
+    this.renderCommitMessagePanel();
     this.updatePublishButton();
     this.updateRequestReviewButton();
   }

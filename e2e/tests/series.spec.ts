@@ -1,134 +1,46 @@
 import { test, expect, Page, Route } from '@playwright/test';
-import { spawn, ChildProcess } from 'child_process';
 import { promisify } from 'util';
 import { exec } from 'child_process';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { isolateConfig } from '../test-config';
+import { lrvEnv, startLrv, type LrvServer } from '../lrv-server';
 
 const execAsync = promisify(exec);
 
 test.beforeEach(async ({ page }) => isolateConfig(page));
 
-let serverProcess: ChildProcess | null = null;
-let serverUrl: string | null = null;
+let server: LrvServer | null = null;
 let testRepoPath: string | null = null;
-let serverLogPath: string | null = null;
 
+/// `range: null` starts a plain (non-series) review whose input comes from `extraArgs`.
 async function startSeriesServer(
-  port: number = 0,
-  range: string = 'HEAD~2..HEAD',
-  extraArgs: string = '',
+  range: string | null = 'HEAD~2..HEAD',
+  extraArgs: string[] = [],
   extraEnv: Record<string, string> = {},
 ): Promise<void> {
-  if (!testRepoPath) {
-    throw new Error('Test repo not initialized');
-  }
-
-  return new Promise((resolve, reject) => {
-    const cargoPath = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-    const cmd = `cd "${testRepoPath}" && "${cargoPath}" --series "${range}" --port ${port} --no-open ${extraArgs}`;
-
-    serverUrl = null;
-    const resultsDir = path.resolve(__dirname, '../test-results');
-    try {
-      fs.mkdirSync(resultsDir, { recursive: true });
-    } catch {}
-    serverLogPath = path.join(resultsDir, `series-server-${Date.now()}.log`);
-
-    serverProcess = spawn('bash', ['-c', cmd], {
-      stdio: ['inherit', 'pipe', 'pipe'],
-      detached: true,
-      env: {
-        ...process.env,
-        ...extraEnv,
-        XDG_CONFIG_HOME: path.join(testRepoPath, '.config'),
-        LRV_COMMENT_DB: path.join(testRepoPath, '.config', 'lrv-comments.db'),
-      },
-    });
-
-    let output = '';
-    let errorOutput = '';
-
-    const appendLog = (chunk: string) => {
-      try {
-        if (serverLogPath) {
-          fs.appendFileSync(serverLogPath, chunk);
-        }
-      } catch {}
-    };
-
-    let settled = false;
-    const startupTimer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        reject(new Error(`Server startup timeout. Output: ${output}. Error: ${errorOutput}`));
-      }
-    }, 15000);
-
-    const checkForReady = (data: Buffer) => {
-      const text = data.toString();
-      output += text;
-      appendLog(text);
-      const urlMatch = output.match(/http:\/\/[^\s]+:\d+/);
-      if (urlMatch && !serverUrl && !settled) {
-        serverUrl = urlMatch[0];
-        settled = true;
-        clearTimeout(startupTimer);
-        setTimeout(resolve, 500);
-      }
-    };
-
-    serverProcess.stdout?.on('data', checkForReady);
-    serverProcess.stderr?.on('data', (data: Buffer) => {
-      const text = data.toString();
-      errorOutput += text;
-      appendLog(text);
-      checkForReady(Buffer.from(text));
-    });
-    serverProcess.on('error', reject);
-    serverProcess.on('exit', (code) => {
-      if (code !== 0 && code !== null && !settled) {
-        settled = true;
-        clearTimeout(startupTimer);
-        reject(new Error(`Server exited with code ${code}. Error: ${errorOutput}`));
-      }
-    });
+  const repo = testRepoPath!;
+  server = await startLrv([...(range === null ? [] : ['--series', range]), ...extraArgs], {
+    cwd: repo,
+    env: lrvEnv(path.join(repo, '.config'), extraEnv),
+    log: seriesLog('series-server'),
   });
 }
 
 async function stopServer(): Promise<void> {
-  return new Promise((resolve) => {
-    // Capture the process so the fallback timer can't kill a server started after this one.
-    const p = serverProcess;
-    if (!p) {
-      resolve();
-      return;
-    }
-    serverProcess = null;
-    const timer = setTimeout(() => {
-      try {
-        if (p.pid) {
-          process.kill(-p.pid, 'SIGKILL');
-        }
-      } catch {}
-      resolve();
-    }, 2000);
-    p.on('close', () => {
-      clearTimeout(timer);
-      resolve();
-    });
-    if (p.pid) {
-      try {
-        process.kill(-p.pid, 'SIGTERM');
-      } catch {}
-    }
-  });
+  await server?.stop();
+  server = null;
+}
+
+function seriesLog(name: string): string {
+  const resultsDir = path.resolve(__dirname, '../test-results');
+  fs.mkdirSync(resultsDir, { recursive: true });
+  return path.join(resultsDir, `${name}-${Date.now()}.log`);
 }
 
 async function openApp(page: Page) {
-  const url = (serverUrl ?? 'http://localhost:9999') + '/';
+  const url = server!.url + '/';
   await page.goto(url);
   await page.waitForFunction(() => (window as any).require !== undefined, { timeout: 10000 });
   await page.locator('#file-list').waitFor({ state: 'attached', timeout: 10000 });
@@ -212,12 +124,11 @@ test.describe('Series mode E2E', () => {
     const suffix = `${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e9)}`;
     testRepoPath = path.join(os.tmpdir(), `lrv-series-test-${suffix}`);
     await makeSeriesRepo(testRepoPath);
-    await startSeriesServer(0, 'HEAD~2..HEAD');
+    await startSeriesServer('HEAD~2..HEAD');
   });
 
   test.afterAll(async () => {
     await stopServer();
-    await new Promise((r) => setTimeout(r, 2000));
     if (testRepoPath) {
       await execAsync(`rm -rf "${testRepoPath}"`);
       testRepoPath = null;
@@ -502,7 +413,7 @@ test.describe('Series mode E2E', () => {
     await openApp(page);
     await expect(page.locator('#commit-bar')).toBeVisible();
     await expect(page.locator('#commit-bar-title')).toHaveText('Add beta');
-    const commits = await page.request.get(`${serverUrl}/api/series`).then((r) => r.json());
+    const commits = await page.request.get(`${server!.url}/api/series`).then((r) => r.json());
     await expect(page.locator('#commit-bar-hash')).toHaveText(
       commits.commits[0].commit_hash.slice(0, 8),
     );
@@ -526,30 +437,611 @@ test.describe('Series mode E2E', () => {
     await expect(firstMsg).not.toBeEmpty({ timeout: 5000 });
   });
 
-  test('commit-message view follows the selected commit', async ({ page }) => {
+  test('commit-message drop-down follows the selected commit', async ({ page }) => {
     await openApp(page);
 
-    const commitMessageRow = page.locator('li[data-commit="1"] .summary-row-button');
-    await expect(commitMessageRow).toContainText('Commit message');
-    await expect(commitMessageRow).toHaveAccessibleName('Review and comment on commit message');
-    await expect(commitMessageRow.locator('.tree-toggle-spacer')).toHaveCount(0);
-    expect(await commitMessageRow.evaluate((button) => getComputedStyle(button).alignItems)).toBe(
+    const overviewRow = page.locator('li[data-commit="1"] .summary-row-button');
+    await expect(overviewRow).toContainText('Overview');
+    await expect(overviewRow).toHaveAccessibleName('Review overview');
+    await expect(overviewRow.locator('.tree-toggle-spacer')).toHaveCount(0);
+    expect(await overviewRow.evaluate((button) => getComputedStyle(button).alignItems)).toBe(
       'center',
     );
-    await commitMessageRow.click();
-
-    await expect(page.locator('.commit-message-card')).toContainText('Add beta');
+    const commits = await page.request.get(`${server!.url}/api/series`).then((r) => r.json());
+    await overviewRow.click();
+    await expect(page.locator('.commit-view .commit-message-card')).toHaveCount(0);
+    await expect(page.locator('.commit-view-hash')).toHaveText(commits.commits[0].commit_hash);
     await expect(page.locator('.commit-view textarea')).toHaveCount(0);
-    await expect(page.locator('.commit-message-comment-button').first()).toHaveAccessibleName(
+
+    await page.locator('#commit-bar-title').click();
+    const panel = page.locator('#commit-message-panel');
+    await expect(panel).toContainText('Add beta');
+    await expect(panel.locator('.commit-message-comment-button').first()).toHaveAccessibleName(
       'Comment on commit message line 1',
     );
+    await expect(page.locator('#commit-bar-title')).toHaveAttribute('aria-expanded', 'true');
 
     await page.locator('#commit-strip .series-commit').nth(1).click();
 
-    await expect(page.locator('.commit-view')).toBeVisible();
-    await expect(page.locator('.commit-message-card')).toContainText('Modify alpha');
+    await expect(panel).toContainText('Modify alpha');
+    await expect(page.locator('.commit-view-hash')).toHaveText(commits.commits[1].commit_hash);
+    await expect(page.locator('.commit-view .commit-message-card')).toHaveCount(0);
     await expect(page.locator('#commit-bar-title')).toContainText('Modify alpha');
     await expect(page.locator('li[data-commit="1"]')).toHaveClass(/active/);
+  });
+
+  test('drop-down line comments open inline and appear in Overview', async ({ page }) => {
+    await openApp(page);
+    await page.locator('#commit-bar-title').click();
+    const panel = page.locator('#commit-message-panel');
+    await panel
+      .getByRole('button', { name: 'Comment on commit message line 1', exact: true })
+      .click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const form = panel.locator('.commit-message-comment-form');
+    await expect(form.locator('textarea')).toBeFocused();
+    await form.locator('textarea').fill('Explain why beta is needed');
+    await form.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(form).toHaveCount(0);
+    await expect(panel.locator('.commit-message-thread')).toContainText(
+      'Explain why beta is needed',
+    );
+    await expect(fileTreeRow(page, 'beta.txt')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('li[data-commit="1"] .file-comment-badge')).toHaveText('1');
+
+    // Edit inline.
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await panel.locator('.commit-message-thread textarea').fill('Explain why beta exists');
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(panel.locator('.commit-message-thread')).toContainText('Explain why beta exists');
+
+    // Escape in a form closes only the form; a second Escape closes the panel.
+    await panel.locator('.commit-message-line-text').first().click();
+    await expect(form.locator('textarea')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(form).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator('#commit-bar-title')).toHaveAttribute('aria-expanded', 'false');
+
+    await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+    await expect(page.locator('.commit-view .overview-section h3')).toHaveText('Your comments');
+    await expect(page.locator('.commit-view')).toContainText('Explain why beta exists');
+    await expect(page.locator('.commit-view')).toContainText('Commit message line 1');
+    await page.locator('.commit-view').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.locator('li[data-commit="1"] .file-comment-badge')).toHaveCount(0);
+    await expect(page.locator('.overview-section')).toHaveCount(0);
+    await expect(page.locator('.overview-empty')).toHaveText('No comments yet.');
+    await page.locator('#commit-bar-title').click();
+    await expect(panel.locator('.commit-message-thread')).toHaveCount(0);
+  });
+
+  test('Overview summarizes all comments and notes for the current commit', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const app = (window as any).__APP;
+      // Insert file comments first so display sorting differs from the stored indexes.
+      app.commentManager.addComment({
+        file: 'beta.txt',
+        line: [1, 2],
+        side: 'old',
+        body: 'File feedback',
+      });
+      app.commentManager.addComment({
+        file: '(commit)',
+        line: 1,
+        side: 'new',
+        body: 'Message feedback',
+      });
+      app.commentManager.addComment({
+        file: 'beta.txt',
+        line: 3,
+        side: 'new',
+        body: 'Later feedback',
+      });
+      app.commentManager.addComment({
+        file: '(commit)',
+        line: 1,
+        side: 'new',
+        body: 'Other commit feedback',
+        commit_idx: 1,
+      });
+      app.reviewNoteManager.setNotes([
+        {
+          id: 'open',
+          file: 'beta.txt',
+          line: 2,
+          side: 'new',
+          body: 'Open agent note',
+          commit_idx: 0,
+        },
+        {
+          id: 'accepted',
+          origin: 'agent',
+          file: '(commit)',
+          line: 1,
+          side: 'new',
+          body: 'Accepted agent note',
+          commit_idx: 0,
+        },
+        {
+          id: 'ignored',
+          file: 'beta.txt',
+          line: 1,
+          side: 'old',
+          body: 'Ignored agent note',
+          commit_idx: 0,
+        },
+        {
+          id: 'host',
+          origin: 'host',
+          file: 'beta.txt',
+          line: 1,
+          side: 'new',
+          body: 'Host inline note',
+          commit_idx: 0,
+        },
+        {
+          id: 'overall',
+          origin: 'host',
+          file: '(commit)',
+          line: 1,
+          side: 'new',
+          body: 'Host overall note',
+          read_only: true,
+          commit_idx: 0,
+        },
+        {
+          id: 'other',
+          file: '(commit)',
+          line: 1,
+          side: 'new',
+          body: 'Other commit note',
+          commit_idx: 1,
+        },
+        {
+          id: 'discussion',
+          discussion_id: 'thread',
+          file: 'beta.txt',
+          line: 1,
+          side: 'new',
+          body: 'Discussion reply',
+          date: new Date().toISOString(),
+          commit_idx: 0,
+        },
+      ]);
+      app.discussionManager.setDiscussions([
+        {
+          id: 'thread',
+          file: 'beta.txt',
+          line: 2,
+          side: 'new',
+          body: 'Question about agent note',
+          created_at: Date.now(),
+          commit_idx: 0,
+          note: { id: 'open', body: 'Open agent note' },
+        },
+        {
+          id: 'host-thread',
+          file: 'beta.txt',
+          line: 1,
+          side: 'new',
+          body: 'Question about host note',
+          created_at: Date.now(),
+          commit_idx: 0,
+          note: { id: 'host', origin: 'host', body: 'Host inline note' },
+        },
+        {
+          id: 'line-thread',
+          file: 'beta.txt',
+          line: 3,
+          side: 'new',
+          body: 'Standalone line discussion',
+          created_at: Date.now(),
+          commit_idx: 0,
+        },
+        {
+          id: 'other-thread',
+          file: 'beta.txt',
+          line: 1,
+          side: 'new',
+          body: 'Other commit discussion',
+          created_at: Date.now(),
+          commit_idx: 1,
+        },
+      ]);
+    });
+    await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+    const overview = page.locator('.commit-view');
+    await expect(overview.locator('.overview-section h3')).toHaveText([
+      'Your comments',
+      'Agent notes',
+      'Phabricator / GitHub',
+    ]);
+    await expect(overview.locator('.overview-comment .overview-location')).toHaveText([
+      'Commit message line 1',
+      'beta.txt:1-2 (old)',
+      'beta.txt:3',
+    ]);
+    const agentSection = overview.locator('.overview-section').nth(1);
+    await agentSection
+      .locator('.review-note', { hasText: 'Accepted agent note' })
+      .getByRole('button', { name: 'Accept', exact: true })
+      .click();
+    await agentSection
+      .locator('.review-note', { hasText: 'Ignored agent note' })
+      .getByRole('button', { name: 'Ignore', exact: true })
+      .click();
+    await expect(agentSection.locator('.review-note-body')).toHaveText([
+      'Accepted agent note',
+      'Ignored agent note',
+      'Open agent note',
+    ]);
+    await expect(agentSection.locator('.review-note-accepted')).toContainText(
+      'Accepted agent note',
+    );
+    await expect(agentSection.locator('.review-note-ignored')).toContainText('Ignored agent note');
+    await expect(
+      overview.locator('.overview-section').nth(2).locator('.review-note-body'),
+    ).toHaveText(['Host overall note', 'Host inline note']);
+    await expect(overview).not.toContainText('Other commit');
+    await expect(
+      agentSection.locator('.overview-note', { hasText: 'Open agent note' }).locator('.discussion'),
+    ).toContainText('Discussion reply');
+    await expect(
+      overview
+        .locator('.overview-section')
+        .nth(2)
+        .locator('.overview-note', { hasText: 'Host inline note' })
+        .locator('.discussion'),
+    ).toContainText('Question about host note');
+    await expect(
+      overview.locator('.overview-section').first().locator('.discussion'),
+    ).toContainText('Standalone line discussion');
+    await expect(page.locator('li[data-commit="1"] .file-comment-badge')).toHaveText('8');
+    await overview
+      .locator('.overview-comment', { hasText: 'File feedback' })
+      .getByRole('button', { name: 'Delete' })
+      .click();
+    await expect(overview.locator('.overview-comment-body')).toHaveText([
+      'Message feedback',
+      'Later feedback',
+    ]);
+    await overview
+      .locator('.overview-comment', { hasText: 'Later feedback' })
+      .getByRole('button', { name: 'beta.txt:3', exact: true })
+      .click();
+    await expect(overview).toBeHidden();
+    await expect(fileTreeRow(page, 'beta.txt')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('.monaco-editor:visible').first()).toBeVisible();
+
+    // In stacked mode the location scrolls the stacked view instead of opening Monaco over it.
+    await page.locator('#toggle-stacked').click();
+    await expect(page.locator('.stacked-code-view')).toBeVisible();
+    await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+    await overview
+      .locator('.overview-note', { hasText: 'Host inline note' })
+      .getByRole('button', { name: 'beta.txt:1', exact: true })
+      .click();
+    await expect(overview).toBeHidden();
+    await expect(page.locator('#editor-container')).toBeHidden();
+    await expect(page.locator('.stacked-code-view')).toBeVisible();
+    await expect(
+      page.locator('.stacked-code-view .review-note', { hasText: 'Host inline note' }),
+    ).toBeVisible();
+  });
+
+  for (const stacked of [false, true]) {
+    test(`Overview discussions support replies, deletion and conversion (${stacked ? 'stacked' : 'Monaco'})`, async ({
+      page,
+    }) => {
+      await openApp(page);
+      if (stacked) {
+        await page.locator('#toggle-stacked').click();
+        await expect(page.locator('.stacked-code-view')).toBeVisible();
+      }
+      let requestCount = 0;
+      await page.route('**/api/discussions', async (route) => {
+        const request = route.request().postDataJSON();
+        await route.fulfill({
+          json: { ...request, id: `overview-thread-${++requestCount}`, created_at: Date.now() },
+        });
+      });
+      await page.route('**/api/discussions/*', (route) => route.fulfill({ status: 204 }));
+      await page.evaluate((host) => {
+        const app = (window as any).__APP;
+        app.agentAttached = true;
+        document.body.classList.add('agent-attached');
+        app.reviewNoteManager.setNotes([
+          {
+            id: 'overview-note',
+            file: 'beta.txt',
+            line: 1,
+            side: 'new',
+            body: 'Discuss this note',
+            commit_idx: 0,
+            origin: host ? 'host' : 'agent',
+          },
+        ]);
+      }, stacked);
+      await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+      const overview = page.locator('.commit-view');
+      const note = overview.locator('.overview-note');
+      const startDiscussion = async () => {
+        await note.getByRole('button', { name: 'Discuss', exact: true }).click();
+        await note.locator('textarea').fill('Question from Overview');
+        await note.locator('textarea').press('ControlOrMeta+Enter');
+        await expect(note.locator('.discussion')).toContainText('Question from Overview');
+      };
+      await startDiscussion();
+      const thread = note.locator('.discussion');
+      await thread.locator('.discussion-reply-btn').click();
+      await thread.locator('textarea').fill('Follow up from Overview');
+      await thread.locator('textarea').press('ControlOrMeta+Enter');
+      await expect(thread).toContainText('Follow up from Overview');
+      await page.evaluate(() => {
+        const app = (window as any).__APP;
+        const root = app.discussionManager.getForFile('beta.txt')[0];
+        app.reviewNoteManager.mergeNotes([
+          {
+            id: 'overview-answer',
+            file: root.file,
+            line: root.line,
+            side: root.side,
+            body: 'Live agent answer',
+            discussion_id: root.id,
+            commit_idx: 0,
+            date: new Date().toISOString(),
+            read_only: true,
+          },
+          {
+            id: 'overview-summary',
+            file: root.file,
+            line: root.line,
+            side: root.side,
+            body: 'Hidden summary',
+            discussion_id: root.id,
+            summary: true,
+            commit_idx: 0,
+          },
+        ]);
+      });
+      await expect(thread.locator('.discussion-entry-agent')).toContainText('Live agent answer');
+      await expect(overview).not.toContainText('Hidden summary');
+      expect(await page.evaluate(() => (window as any).__APP.commentManager.getComments())).toEqual(
+        [],
+      );
+      await thread.locator('.discussion-delete-btn').click();
+      await expect(thread).toHaveCount(0);
+      await expect(note).toContainText('Discuss this note');
+      await startDiscussion();
+      await thread.locator('.discussion-convert-btn').click();
+      await expect(overview).toBeHidden();
+      const form = page.locator(stacked ? '.stacked-comment-form' : '.inline-comment-form');
+      await expect(form.locator('.summarize-btn')).toBeVisible();
+      await form.locator('textarea').fill('Converted from Overview');
+      await form.locator('textarea').press('ControlOrMeta+Enter');
+      await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+      await expect(overview.locator('.discussion')).toHaveCount(0);
+      await expect(overview.locator('.overview-comment-body')).toHaveText(
+        'Converted from Overview',
+      );
+    });
+  }
+
+  test('commit-message panel dismisses on toggle and outside clicks, keeping a draft', async ({
+    page,
+  }) => {
+    await openApp(page);
+    const title = page.locator('#commit-bar-title');
+    const panel = page.locator('#commit-message-panel');
+    await title.click();
+    await title.click();
+    await expect(panel).toHaveCount(0);
+    await title.click();
+    await panel.locator('.commit-message-line-text').first().click();
+    await panel.locator('.commit-message-comment-form textarea').fill('half-written');
+    await page.locator('#commit-bar-hash').click();
+    await expect(panel).toBeVisible();
+    await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    await title.click();
+    await expect(panel.locator('.commit-message-comment-form textarea')).toHaveValue(
+      'half-written',
+    );
+  });
+
+  test('commit-message drafts and edits survive commit switches and panel rebuilds', async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.locator('#commit-bar-title').click();
+    const panel = page.locator('#commit-message-panel');
+    const textarea = panel.locator('.commit-message-comment-form textarea');
+    const commits = page.locator('#commit-strip .series-commit');
+    await panel.locator('.commit-message-line-text').first().click();
+    await textarea.fill('beta draft');
+    await commits.nth(1).click();
+    await expect(textarea).toHaveCount(0);
+    await panel.locator('.commit-message-line-text').first().click();
+    await textarea.fill('alpha draft');
+    await commits.nth(0).click();
+    await expect(textarea).toHaveValue('beta draft');
+    await page.evaluate(() => {
+      (window as any).__APP.commentManager.addComment({
+        file: 'beta.txt',
+        line: 1,
+        side: 'new',
+        body: 'Earlier comment',
+      });
+    });
+    await textarea.press('ControlOrMeta+Enter');
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await textarea.fill('beta edit');
+    await page.evaluate(() => {
+      const app = (window as any).__APP;
+      app.commentManager.addComment({
+        file: 'beta.txt',
+        line: 1,
+        side: 'new',
+        body: 'Other comment',
+      });
+      // Removing an earlier comment must not leave an edit pointing at the wrong index.
+      app.commentManager.removeComment(0);
+      app.renderCommitBar();
+    });
+    await expect(textarea).toHaveValue('beta edit');
+    await commits.nth(1).click();
+    await expect(textarea).toHaveValue('alpha draft');
+    await textarea.press('ControlOrMeta+Enter');
+    await commits.nth(0).click();
+    await expect(textarea).toHaveValue('beta edit');
+    await textarea.press('Escape');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('.stacked-comment-body')).toHaveText('beta draft');
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await textarea.fill('saved beta edit');
+    await page.evaluate(() => (window as any).__APP.renderCommitBar());
+    await textarea.press('ControlOrMeta+Enter');
+    await expect(panel.locator('.stacked-comment-body')).toHaveText('saved beta edit');
+    expect(await page.evaluate(() => (window as any).__APP.commentManager.getComments())).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ file: '(commit)', commit_idx: 0, body: 'saved beta edit' }),
+        expect.objectContaining({ file: '(commit)', commit_idx: 1, body: 'alpha draft' }),
+      ]),
+    );
+  });
+
+  for (const stacked of [false, true]) {
+    test(`commit-message shared forms and discussions in ${stacked ? 'stacked' : 'Monaco'} view`, async ({
+      page,
+    }) => {
+      await openApp(page);
+      if (stacked) {
+        await page.locator('#toggle-stacked').click();
+      }
+      let fail = true;
+      let requests = 0;
+      await page.route('**/api/discussions', async (route) => {
+        const req = route.request().postDataJSON();
+        requests++;
+        if (fail) {
+          await route.fulfill({ status: 409, body: 'No agent' });
+        } else {
+          await route.fulfill({
+            json: { ...req, id: `commit-thread-${requests}`, created_at: Date.now() },
+          });
+        }
+      });
+      await page.route('**/api/discussions/*', (route) => route.fulfill({ status: 204 }));
+      await page.locator('#commit-bar-title').click();
+      const panel = page.locator('#commit-message-panel');
+      const form = panel.locator('.commit-message-comment-form');
+      const textarea = form.locator('textarea');
+      await panel.locator('.commit-message-line-text').first().click();
+      await expect(form.locator('.discuss-btn')).toBeHidden();
+      await textarea.fill('No agent yet');
+      await textarea.press('ControlOrMeta+Alt+Enter');
+      expect(requests).toBe(0);
+      await page.evaluate(() => {
+        const app = (window as any).__APP;
+        app.agentAttached = true;
+        document.body.classList.add('agent-attached');
+        const manager = app.commentManager;
+        const add = manager.addComment;
+        manager.addComment = () => {
+          manager.addComment = add;
+          throw new Error('Save failed');
+        };
+      });
+      await textarea.press('ControlOrMeta+Enter');
+      await expect(form.locator('.comment-error')).toHaveText('Save failed');
+      await expect(textarea).toHaveValue('No agent yet');
+      await textarea.fill('');
+      await expect(form.locator('.discuss-btn')).toBeVisible();
+      await textarea.press('ControlOrMeta+Enter');
+      await expect(form).toBeVisible();
+      await textarea.fill('Discuss the message');
+      await textarea.press('ControlOrMeta+Alt+Enter');
+      await expect(form.locator('.comment-error')).toHaveText('No agent is listening any more');
+      await expect(textarea).toHaveValue('Discuss the message');
+      fail = false;
+      await form.locator('.discuss-btn').click();
+      await expect(form).toHaveCount(0);
+      const thread = panel.locator('.discussion');
+      await expect(thread).toContainText('Discuss the message');
+      await page.evaluate(() => {
+        const app = (window as any).__APP;
+        const root = app.discussionManager.getForFile('(commit)')[0];
+        app.reviewNoteManager.mergeNotes([
+          {
+            file: '(commit)',
+            line: 1,
+            side: 'new',
+            body: 'Agent answer',
+            discussion_id: root.id,
+            id: 'commit-answer',
+            date: new Date().toISOString(),
+            read_only: true,
+            commit_idx: 0,
+          },
+        ]);
+      });
+      await expect(thread.locator('.discussion-entry-agent')).toContainText('Agent answer');
+      await thread.locator('.discussion-reply-btn').click();
+      await thread.locator('textarea').fill('Follow up');
+      await thread.locator('textarea').press('ControlOrMeta+Enter');
+      await expect(thread).toContainText('Follow up');
+      expect(await page.evaluate(() => (window as any).__APP.commentManager.getComments())).toEqual(
+        [],
+      );
+      await thread.locator('.discussion-convert-btn').click();
+      await expect(form.locator('.summarize-btn')).toBeVisible();
+      await form.locator('.summarize-btn').click();
+      await page.evaluate(() => {
+        const app = (window as any).__APP;
+        const root = app.discussionManager.getForFile('(commit)')[0];
+        app.reviewNoteManager.mergeNotes([
+          {
+            file: '(commit)',
+            line: 1,
+            side: 'new',
+            body: 'Message summary',
+            discussion_id: root.id,
+            summary: true,
+            id: 'commit-summary',
+            commit_idx: 0,
+          },
+        ]);
+      });
+      await expect(textarea).toHaveValue('Message summary');
+      await textarea.press('ControlOrMeta+Enter');
+      await expect(thread).toHaveCount(0);
+      await expect(panel.locator('.stacked-comment-body')).toHaveText('Message summary');
+      expect(await page.evaluate(() => (window as any).__APP.commentManager.getComments())).toEqual(
+        [expect.objectContaining({ file: '(commit)', commit_idx: 0, body: 'Message summary' })],
+      );
+    });
+  }
+
+  test('empty Overview guidance matches commit-message availability', async ({ page }) => {
+    await openApp(page);
+    await page.getByRole('button', { name: 'Review overview', exact: true }).click();
+    await expect(page.locator('.overview-help')).toContainText('Click the commit title above');
+    await page.evaluate(() => {
+      const app = (window as any).__APP;
+      app.diff.commit_message = '';
+      app.seriesInfo.commits[0].commit_message = '';
+      app.renderCommitBar();
+      app.loadCommitView();
+    });
+    await expect(page.locator('#commit-bar-title')).toHaveJSProperty('tagName', 'SPAN');
+    await expect(page.locator('.overview-help')).toHaveText(
+      'No commit message available. Select a file to comment on code.',
+    );
+    await page.locator('#commit-bar-title').click();
+    await expect(page.locator('#commit-message-panel')).toHaveCount(0);
   });
 
   test('collapsed sidebar hides its contents and can be reopened', async ({ page }) => {
@@ -575,10 +1067,9 @@ test.describe('Series mode E2E', () => {
 test.describe('Series: first commit has no file changes', () => {
   test.describe.configure({ mode: 'serial' });
 
-  // Own isolated server state — does not touch module-level serverProcess/testRepoPath
+  // Own isolated server state — does not touch module-level server/testRepoPath
   let repoDir: string | null = null;
-  let proc: import('child_process').ChildProcess | null = null;
-  let localUrl: string | null = null;
+  let local: LrvServer | null = null;
 
   test.beforeAll(async () => {
     const suffix = `${Date.now()}-${process.pid}`;
@@ -596,69 +1087,26 @@ test.describe('Series: first commit has no file changes', () => {
       echo "hello" > hello.txt && git add hello.txt && git commit -m "Add hello.txt"
     `);
 
-    const cargoPath = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-    const cmd = `cd "${repoDir}" && "${cargoPath}" --series "HEAD~2..HEAD" --port 0 --no-open`;
-    await new Promise<void>((resolve, reject) => {
-      proc = spawn('bash', ['-c', cmd], {
-        stdio: ['inherit', 'pipe', 'pipe'],
-        detached: true,
-        env: {
-          ...process.env,
-          XDG_CONFIG_HOME: path.join(repoDir!, '.config'),
-          LRV_COMMENT_DB: path.join(repoDir!, '.config', 'lrv-comments.db'),
-        },
-      });
-      let settled = false;
-      let output = '';
-      const startupTimer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error('startup timeout'));
-        }
-      }, 15000);
-      const check = (buf: Buffer) => {
-        const text = buf.toString();
-        output += text;
-        const m = output.match(/http:\/\/[^\s]+:\d+/);
-        if (m && !localUrl && !settled) {
-          localUrl = m[0];
-          settled = true;
-          clearTimeout(startupTimer);
-          setTimeout(resolve, 500);
-        }
-      };
-      proc!.stdout?.on('data', check);
-      proc!.stderr?.on('data', check);
-      proc!.on('error', (error) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(startupTimer);
-          reject(error);
-        }
-      });
+    local = await startLrv(['--series', 'HEAD~2..HEAD'], {
+      cwd: repoDir,
+      env: lrvEnv(path.join(repoDir, '.config')),
     });
   });
 
   test.afterAll(async () => {
-    if (proc?.pid) {
-      try {
-        process.kill(-proc.pid, 'SIGTERM');
-      } catch {}
-    }
-    await new Promise((r) => setTimeout(r, 1500));
+    await local?.stop();
     if (repoDir) {
       await execAsync(`rm -rf "${repoDir}"`);
       repoDir = null;
     }
-    proc = null;
-    localUrl = null;
+    local = null;
   });
 
   test('no crash when first commit has no changed files', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e)));
 
-    await page.goto((localUrl ?? 'http://localhost:9999') + '/');
+    await page.goto(local!.url + '/');
     await page.waitForFunction(() => (window as any).require !== undefined, { timeout: 10000 });
     await page.locator('#commit-strip').waitFor({ state: 'visible', timeout: 10000 });
 
@@ -673,10 +1121,9 @@ test.describe('Series: first commit has no file changes', () => {
 test.describe('Series: stacked-mode comments stay scoped to their own commit', () => {
   test.describe.configure({ mode: 'serial' });
 
-  // Own isolated server state — does not touch module-level serverProcess/testRepoPath
+  // Own isolated server state — does not touch module-level server/testRepoPath
   let repoDir: string | null = null;
-  let proc: import('child_process').ChildProcess | null = null;
-  let localUrl: string | null = null;
+  let local: LrvServer | null = null;
 
   test.beforeAll(async () => {
     const suffix = `${Date.now()}-${process.pid}`;
@@ -697,66 +1144,23 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
       git add shared.txt && git commit -m "Second patch touches line2 again"
     `);
 
-    const cargoPath = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-    const cmd = `cd "${repoDir}" && "${cargoPath}" --series "HEAD~2..HEAD" --port 0 --no-open`;
-    await new Promise<void>((resolve, reject) => {
-      proc = spawn('bash', ['-c', cmd], {
-        stdio: ['inherit', 'pipe', 'pipe'],
-        detached: true,
-        env: {
-          ...process.env,
-          XDG_CONFIG_HOME: path.join(repoDir!, '.config'),
-          LRV_COMMENT_DB: path.join(repoDir!, '.config', 'lrv-comments.db'),
-        },
-      });
-      let settled = false;
-      let output = '';
-      const startupTimer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error('startup timeout'));
-        }
-      }, 15000);
-      const check = (buf: Buffer) => {
-        const text = buf.toString();
-        output += text;
-        const m = output.match(/http:\/\/[^\s]+:\d+/);
-        if (m && !localUrl && !settled) {
-          localUrl = m[0];
-          settled = true;
-          clearTimeout(startupTimer);
-          setTimeout(resolve, 500);
-        }
-      };
-      proc!.stdout?.on('data', check);
-      proc!.stderr?.on('data', check);
-      proc!.on('error', (error) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(startupTimer);
-          reject(error);
-        }
-      });
+    local = await startLrv(['--series', 'HEAD~2..HEAD'], {
+      cwd: repoDir,
+      env: lrvEnv(path.join(repoDir, '.config')),
     });
   });
 
   test.afterAll(async () => {
-    if (proc?.pid) {
-      try {
-        process.kill(-proc.pid, 'SIGTERM');
-      } catch {}
-    }
-    await new Promise((r) => setTimeout(r, 1500));
+    await local?.stop();
     if (repoDir) {
       await execAsync(`rm -rf "${repoDir}"`);
       repoDir = null;
     }
-    proc = null;
-    localUrl = null;
+    local = null;
   });
 
   async function openSharedSeries(page: Page) {
-    await page.goto(localUrl!);
+    await page.goto(local!.url);
     await page.waitForFunction(() => (window as any).__APP?.files?.length > 0);
     await page.waitForFunction(() => (window as any).monaco?.editor !== undefined);
     await page.evaluate(async () => {
@@ -786,13 +1190,15 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
       (window as any).__pendingCommit = (window as any).__APP.loadCommit(1);
     });
     await held.requested;
-    await expect(page.locator('.commit-message-card')).toHaveCount(0);
+    await expect(page.locator('.commit-view')).toBeHidden();
     await expect(fileTreeRows(page)).toHaveCount(0);
     await expect(page.locator('#commit-strip .series-commit').nth(1)).toHaveClass(/active/);
     await page.evaluate(() => (window as any).__APP.loadCommit(0));
     held.release();
     await page.evaluate(() => (window as any).__pendingCommit);
-    await expect(page.locator('.commit-message-card')).toContainText('First patch touches line2');
+    await expect(page.locator('.commit-view-hash')).toHaveText(
+      await page.evaluate(() => (window as any).__APP.seriesInfo.commits[0].commit_hash),
+    );
     expect(
       await page.evaluate(() => {
         const app = (window as any).__APP;
@@ -855,17 +1261,16 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
     await expect(page.locator('#commit-strip .series-commit').first()).toHaveClass(/active/);
   });
 
-  test('clicking a file after switching commits from the commit-message view shows its diff', async ({
-    page,
-  }) => {
+  test('clicking a file after switching commits from Overview shows its diff', async ({ page }) => {
     await openSharedSeries(page);
+    const hashes: string[] = await page.evaluate(() =>
+      (window as any).__APP.seriesInfo.commits.map((c: any) => c.commit_hash),
+    );
     await page.locator('li[data-commit="1"] .summary-row-button').click();
-    await expect(page.locator('.commit-message-card')).toContainText('First patch touches line2');
+    await expect(page.locator('.commit-view-hash')).toHaveText(hashes[0]);
 
     await page.locator('#commit-strip .series-commit').nth(1).click();
-    await expect(page.locator('.commit-message-card')).toContainText(
-      'Second patch touches line2 again',
-    );
+    await expect(page.locator('.commit-view-hash')).toHaveText(hashes[1]);
 
     await fileTreeRow(page, 'shared.txt').click();
     await expect(page.locator('.commit-view')).toBeHidden();
@@ -880,7 +1285,7 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
     await page.evaluate(() => {
       const app = (window as any).__APP;
       app.fileCache = {};
-      app.stackedHydratedFiles.clear();
+      app.stackedHydrations.clear();
       (window as any).__pendingHydration = app.hydrateStackedFile(
         app.files[0],
         app.stackedParseDiffFromFile,
@@ -932,7 +1337,7 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
   test('a comment on one commit does not leak onto another commit touching the same file/line', async ({
     page,
   }) => {
-    await page.goto((localUrl ?? 'http://localhost:9999') + '/');
+    await page.goto(local!.url + '/');
     await page.waitForFunction(() => (window as any).require !== undefined, { timeout: 10000 });
     await page.locator('#commit-strip').waitFor({ state: 'visible', timeout: 10000 });
 
@@ -982,93 +1387,35 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
 test.describe('Series: overall feedback is series-wide, not attached to a single commit', () => {
   test.describe.configure({ mode: 'serial' });
 
-  // Own isolated server state — does not touch module-level serverProcess/testRepoPath
+  // Own isolated server state — does not touch module-level server/testRepoPath
   let repoDir: string | null = null;
-  let proc: import('child_process').ChildProcess | null = null;
-  let localUrl: string | null = null;
-  let logPath: string | null = null;
+  let local: LrvServer | null = null;
 
   test.beforeAll(async () => {
     const suffix = `${Date.now()}-${process.pid}`;
     repoDir = path.join(os.tmpdir(), `lrv-overall-comment-${suffix}`);
     await makeSeriesRepo(repoDir);
 
-    const cargoPath = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-    const cmd = `cd "${repoDir}" && "${cargoPath}" --series "HEAD~2..HEAD" --port 0 --no-open`;
-    const resultsDir = path.resolve(__dirname, '../test-results');
-    try {
-      fs.mkdirSync(resultsDir, { recursive: true });
-    } catch {}
-    logPath = path.join(resultsDir, `series-overall-comment-${Date.now()}.log`);
-
-    await new Promise<void>((resolve, reject) => {
-      proc = spawn('bash', ['-c', cmd], {
-        stdio: ['inherit', 'pipe', 'pipe'],
-        detached: true,
-        env: {
-          ...process.env,
-          XDG_CONFIG_HOME: path.join(repoDir!, '.config'),
-          LRV_COMMENT_DB: path.join(repoDir!, '.config', 'lrv-comments.db'),
-        },
-      });
-      let settled = false;
-      let output = '';
-      const appendLog = (chunk: string) => {
-        try {
-          if (logPath) {
-            fs.appendFileSync(logPath, chunk);
-          }
-        } catch {}
-      };
-      const startupTimer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error('startup timeout'));
-        }
-      }, 15000);
-      const check = (buf: Buffer) => {
-        const text = buf.toString();
-        output += text;
-        appendLog(text);
-        const m = output.match(/http:\/\/[^\s]+:\d+/);
-        if (m && !localUrl && !settled) {
-          localUrl = m[0];
-          settled = true;
-          clearTimeout(startupTimer);
-          setTimeout(resolve, 500);
-        }
-      };
-      proc!.stdout?.on('data', check);
-      proc!.stderr?.on('data', check);
-      proc!.on('error', (error) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(startupTimer);
-          reject(error);
-        }
-      });
+    local = await startLrv(['--series', 'HEAD~2..HEAD'], {
+      cwd: repoDir,
+      env: lrvEnv(path.join(repoDir, '.config')),
+      log: seriesLog('series-overall-comment'),
     });
   });
 
   test.afterAll(async () => {
-    if (proc?.pid) {
-      try {
-        process.kill(-proc.pid, 'SIGTERM');
-      } catch {}
-    }
-    await new Promise((r) => setTimeout(r, 1500));
+    await local?.stop();
     if (repoDir) {
       await execAsync(`rm -rf "${repoDir}"`);
       repoDir = null;
     }
-    proc = null;
-    localUrl = null;
+    local = null;
   });
 
   test('submitting overall feedback produces a top-level overall_comment, not a per-commit comment', async ({
     page,
   }) => {
-    await page.goto((localUrl ?? 'http://localhost:9999') + '/');
+    await page.goto(local!.url + '/');
     await page.waitForFunction(() => (window as any).require !== undefined, { timeout: 10000 });
     await page.locator('#commit-strip').waitFor({ state: 'visible', timeout: 10000 });
 
@@ -1080,19 +1427,8 @@ test.describe('Series: overall feedback is series-wide, not attached to a single
 
     // Wait for the server process (which prints its JSON result to stdout on
     // shutdown) to exit, then inspect what it actually printed.
-    await new Promise<void>((resolve) => {
-      if (!proc || proc.exitCode !== null) {
-        resolve();
-        return;
-      }
-      proc.once('exit', () => resolve());
-      setTimeout(resolve, 5000);
-    });
-
-    const log = logPath ? fs.readFileSync(logPath, 'utf-8') : '';
-    const jsonStart = log.lastIndexOf('{\n  "status"');
-    expect(jsonStart, `expected JSON output in log:\n${log}`).toBeGreaterThanOrEqual(0);
-    const result = JSON.parse(log.slice(jsonStart));
+    await expect.poll(() => local!.child.exitCode, { timeout: 5000 }).toBe(0);
+    const result = JSON.parse(local!.stdout());
 
     expect(result.overall_comment).toBe('Looks good across the whole series');
     expect(Array.isArray(result.commits)).toBe(true);
@@ -1115,12 +1451,11 @@ test.describe('Commit-message notes in a one-commit series', () => {
         { file: '(commit)', line: 1, side: 'new', body: 'overall note', read_only: true },
       ]),
     );
-    await startSeriesServer(0, 'HEAD~1..HEAD', `--review-notes-file "${notesPath}"`);
+    await startSeriesServer('HEAD~1..HEAD', ['--review-notes-file', notesPath]);
   });
 
   test.afterAll(async () => {
     await stopServer();
-    await new Promise((r) => setTimeout(r, 2000));
     if (testRepoPath) {
       await execAsync(`rm -rf "${testRepoPath}"`);
       testRepoPath = null;
@@ -1130,15 +1465,20 @@ test.describe('Commit-message notes in a one-commit series', () => {
   test('untagged notes are pinned to the commit', async ({ page }) => {
     await openApp(page);
 
-    const commitRow = page.locator('.tree-row-summary', { hasText: 'Commit message' });
+    const commitRow = page.locator('.tree-row-summary', { hasText: 'Overview' });
     await expect(commitRow.locator('.file-comment-badge')).toHaveText('2');
     await commitRow.click();
+    await expect(page.locator('.commit-view .overview-section h3')).toHaveText('Agent notes');
+    await expect(page.locator('.commit-view .overview-location')).toHaveText([
+      'Commit message line 1',
+      'Commit message line 1',
+    ]);
     await expect(page.locator('.commit-view')).toContainText('commit-level note');
   });
 
   test('read-only notes have no actions', async ({ page }) => {
     await openApp(page);
-    await page.locator('.tree-row-summary', { hasText: 'Commit message' }).click();
+    await page.locator('.tree-row-summary', { hasText: 'Overview' }).click();
 
     const actionable = page.locator('.review-note', { hasText: 'commit-level note' });
     await expect(actionable.getByRole('button', { name: 'Accept' })).toBeVisible();
@@ -1147,6 +1487,42 @@ test.describe('Commit-message notes in a one-commit series', () => {
     await expect(readOnly.locator('.review-note-actions')).toHaveCount(0);
   });
 });
+
+for (const { input, commits } of [
+  { input: 'git show HEAD', commits: 1 },
+  { input: 'git diff HEAD~1 HEAD', commits: 0 },
+]) {
+  test.describe(`Commit strip outside series mode: ${input}`, () => {
+    test.beforeAll(async () => {
+      const suffix = `${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e9)}`;
+      testRepoPath = path.join(os.tmpdir(), `lrv-single-strip-${suffix}`);
+      await makeSeriesRepo(testRepoPath);
+      await startSeriesServer(null, ['--cmd', input]);
+    });
+
+    test.afterAll(async () => {
+      await stopServer();
+      if (testRepoPath) {
+        await execAsync(`rm -rf "${testRepoPath}"`);
+        testRepoPath = null;
+      }
+    });
+
+    test(commits ? 'lists the piped commit' : 'is hidden without a commit', async ({ page }) => {
+      await openApp(page);
+      const strip = page.locator('#commit-strip');
+      if (commits) {
+        await expect(strip).toBeVisible({ timeout: 5000 });
+        const row = strip.locator('.series-commit');
+        await expect(row).toHaveCount(1);
+        await expect(row).toHaveClass(/active/);
+        await expect(row).toContainText('Modify alpha');
+      } else {
+        await expect(strip).toBeHidden();
+      }
+    });
+  });
+}
 
 test.describe('Series spanning several GitHub PRs', () => {
   test.describe.configure({ mode: 'serial' });
@@ -1192,12 +1568,11 @@ esac
 `,
       { mode: 0o755 },
     );
-    await startSeriesServer(0, 'HEAD~4..HEAD', '--github-pr', { LRV_GH_BIN: fakeGh });
+    await startSeriesServer('HEAD~4..HEAD', ['--github-pr'], { LRV_GH_BIN: fakeGh });
   });
 
   test.afterAll(async () => {
     await stopServer();
-    await new Promise((r) => setTimeout(r, 2000));
     if (testRepoPath) {
       await execAsync(`rm -rf "${testRepoPath}"`);
       testRepoPath = null;

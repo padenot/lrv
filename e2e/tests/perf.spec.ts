@@ -1,15 +1,14 @@
 import { test, expect, Page } from '@playwright/test';
-import { spawn, ChildProcess } from 'child_process';
 import { promisify } from 'util';
 import { exec } from 'child_process';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
+import { gitDiff, lrvEnv, startLrv, type LrvServer } from '../lrv-server';
 
 const execAsync = promisify(exec);
 
-let serverProcess: ChildProcess | null = null;
-let serverUrl: string | null = null;
+let server: LrvServer | null = null;
 let testRepoPath: string | null = null;
 const outDir = path.resolve(__dirname, '../test-results');
 if (!fs.existsSync(outDir)) {
@@ -82,110 +81,29 @@ function finiteValues(values: Array<number | null | undefined>): number[] {
   return values.filter((value): value is number => Number.isFinite(value));
 }
 
-async function startServer(port: number = 0): Promise<void> {
-  if (!testRepoPath) {
-    throw new Error('Test repo not initialized');
-  }
-  return new Promise((resolve, reject) => {
-    const cargoPath = (() => {
-      const envBin = process.env.LRV_BIN;
-      if (envBin && envBin.length > 0) {
-        return path.isAbsolute(envBin) ? envBin : path.resolve(__dirname, '../../', envBin);
-      }
-      return path.resolve(__dirname, '../../target/release/lrv');
-    })();
-    const benchDiff = process.env.LRV_BENCH_DIFF;
-    const cmd = benchDiff
-      ? `cd "${testRepoPath}" && cat "${benchDiff}" | "${cargoPath}" --port ${port} --no-open`
-      : `cd "${testRepoPath}" && git diff HEAD | "${cargoPath}" --port ${port} --no-open`;
-    serverUrl = null;
-    console.info(`[server] starting with cmd: ${cmd}`);
-    const serverLog = path.join(outDir, `server-${Date.now()}.log`);
-    fs.writeFileSync(serverLog, `[start] ${new Date().toISOString()}\nCMD: ${cmd}\n`);
-    serverProcess = spawn('bash', ['-c', cmd], {
-      stdio: ['inherit', 'pipe', 'pipe'],
-      detached: true,
-      env: {
-        ...process.env,
-        XDG_CONFIG_HOME: path.join(testRepoPath, '.config'),
-        LRV_COMMENT_DB: path.join(testRepoPath, '.config', 'lrv-comments.db'),
-      },
-    });
-    let output = '';
-    let settled = false;
-    const startupTimeout = setTimeout(() => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      console.error('[server] startup timeout. Partial output:\n' + output);
-      try {
-        fs.appendFileSync(serverLog, `\n[timeout]\n${output}\n`);
-      } catch {}
-      reject(new Error('Server startup timeout'));
-    }, 15000);
-
-    const resolveReady = () => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(startupTimeout);
-      setTimeout(resolve, 300);
-    };
-
-    const check = (d: Buffer) => {
-      const t = d.toString();
-      output += t;
-      for (const line of t.split(/\r?\n/)) {
-        if (line.trim()) {
-          console.info(`[server] ${line}`);
-        }
-      }
-      try {
-        fs.appendFileSync(serverLog, t);
-      } catch {}
-      const m = t.match(/http:\/\/[^\s]+:\d+/);
-      if (m && !serverUrl) {
-        serverUrl = m[0];
-        resolveReady();
-      }
-    };
-    serverProcess.stdout?.on('data', check);
-    serverProcess.stderr?.on('data', check);
-    serverProcess.on('error', (error) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(startupTimeout);
-      reject(error);
-    });
+async function startServer(): Promise<void> {
+  const repo = testRepoPath!;
+  const benchDiff = process.env.LRV_BENCH_DIFF;
+  const diff = benchDiff ? fs.readFileSync(benchDiff, 'utf8') : gitDiff(repo);
+  const log = path.join(outDir, `server-${Date.now()}.log`);
+  fs.writeFileSync(
+    log,
+    `[start] ${new Date().toISOString()}\nDIFF: ${benchDiff ?? 'git diff HEAD'}\n`,
+  );
+  console.info(`[server] log at ${log}`);
+  server = await startLrv([], {
+    cwd: repo,
+    env: lrvEnv(path.join(repo, '.config')),
+    stdin: diff,
+    log,
+    // Perf numbers come from the release build unless LRV_BIN says otherwise.
+    bin: process.env.LRV_BIN ? undefined : path.resolve(__dirname, '../../target/release/lrv'),
   });
 }
 
 async function stopServer(): Promise<void> {
-  return new Promise((resolve) => {
-    if (!serverProcess) {
-      return resolve();
-    }
-    const p = serverProcess;
-    serverProcess = null;
-    p.on('close', () => resolve());
-    try {
-      if (p.pid) {
-        process.kill(-p.pid, 'SIGTERM');
-      }
-    } catch {}
-    setTimeout(() => {
-      try {
-        if (p.pid) {
-          process.kill(-p.pid, 'SIGKILL');
-        }
-      } catch {}
-      resolve();
-    }, 2000);
-  });
+  await server?.stop();
+  server = null;
 }
 
 test.describe.configure({ mode: 'serial', timeout: 120000 });
@@ -196,7 +114,7 @@ test.describe('Perf Bench', () => {
     testRepoPath = path.join(os.tmpdir(), `lrv-perf-${suffix}`);
     const setupScript = path.resolve(__dirname, '../setup-test-repo.sh');
     await execAsync(`"${setupScript}" "${testRepoPath}"`);
-    await startServer(0);
+    await startServer();
   });
 
   test.afterEach(async () => {
@@ -239,7 +157,7 @@ test.describe('Perf Bench', () => {
       console.info(s);
       w(s);
     });
-    const url = (serverUrl ?? 'http://localhost:9999') + '/';
+    const url = server!.url + '/';
     const samples: number[] = [];
     const navToDiffVisible: number[] = [];
     const navToDiffVisibleHarness: number[] = [];
@@ -390,7 +308,7 @@ test.describe('Perf Bench', () => {
   });
 
   test('rapid file switching perf', async ({ page }) => {
-    const url = (serverUrl ?? 'http://localhost:9999') + '/';
+    const url = server!.url + '/';
     // Log page events for debugging
     const pageLog = path.join(outDir, `page-rapid-${Date.now()}.log`);
     const w = (s: string) => {

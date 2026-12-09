@@ -3,6 +3,16 @@ import type { Discussion, DiscussionManager } from '../discussions';
 import type { ReviewNote } from '../review-notes';
 import type { editor } from 'monaco-editor';
 
+export type CommitMessageDraft = {
+  line: CommentLine;
+  body: string;
+  focus?: boolean;
+  editComment?: ReviewComment;
+  discussion?: Discussion;
+  summarizing?: boolean;
+  error?: string;
+};
+
 export type Side = 'old' | 'new';
 
 export type DiffLine = {
@@ -145,6 +155,7 @@ export interface AppContext {
     getComments(): ReviewComment[];
     getCommentsForFile(file: string): ReviewComment[];
     getCommentsForFileIndexed(file: string): Array<{ comment: ReviewComment; index: number }>;
+    getCommentsForCommitIndexed(): Array<{ comment: ReviewComment; index: number }>;
     addComment(comment: ReviewComment): void;
     setComments(comments: ReviewComment[]): void;
     updateComment(index: number, body: string): void;
@@ -162,7 +173,10 @@ export interface AppContext {
     nextSummary(rootId: string): Promise<ReviewNote>;
     getDiscussionReplies(discussionId: string): ReviewNote[];
     removeDiscussionReplies(id: string): void;
+    hasReply(note: ReviewNote): boolean;
     getNotesForFile(file: string): ReviewNote[];
+    getNotesForCommit(): ReviewNote[];
+    getThreadsForFile(file: string): ReviewNote[][];
     findNote(file: string, line: number, side: Side): number;
     onChange(listener: () => void): void;
   };
@@ -229,11 +243,20 @@ export interface AppContext {
   expandCurrentFileAncestors(): void;
   setupKeyboardShortcuts(): void;
   setupUI(): void;
-  loadFile(index: number): Promise<void>;
+  loadFile(index: number, focus?: { side: Side; line: number }): Promise<void>;
+  revealLineInStacked(index: number, side: Side, line: number): Promise<void>;
   resetFileView(): void;
   clearStackedView(): void;
+  commitMessageOpen: boolean;
+  /** Inline drafts survive panel renders and commit switches. */
+  commitMessageDrafts: Map<number | null, CommitMessageDraft>;
+  openCommitDiscussionDraft(discussion: Discussion): void;
+  setupCommitMessagePanel(): void;
+  toggleCommitMessage(): void;
+  renderCommitMessagePanel(): void;
+  buildCommitMessageCard(message: string): HTMLElement;
   loadCommitView(): void;
-  showCommitLineCommentDialog(lineNum: number): void;
+  openCommitLineDraft(lineNum: number): void;
   applyThemeToUI(themeName: string): void;
   showSettingsModal(): void;
   showSubmitConfirmation(lgtm?: boolean): Promise<void>;
@@ -241,6 +264,7 @@ export interface AppContext {
   showKeyboardHelp(): void;
   updateDecorations(): void;
   renderReviewNotes(): void;
+  revealMonacoAnnotationLines(): void;
   showCommentDialog(
     file: string,
     fileLine: CommentLine,

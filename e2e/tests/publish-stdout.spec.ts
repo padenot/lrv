@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { spawn, type ChildProcess } from 'child_process';
 import { createServer } from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { isolateConfig } from '../test-config';
+import { lrvEnv, startLrv, type LrvServer } from '../lrv-server';
 
 test('Finish prints remaining comments and published URLs to stdout and exits', async ({
   page,
@@ -72,7 +72,7 @@ test('Finish prints remaining comments and published URLs to stdout and exits', 
       );
     });
   });
-  let child: ChildProcess | undefined;
+  let server: LrvServer | undefined;
   try {
     await new Promise<void>((resolve) => conduit.listen(0, '127.0.0.1', resolve));
     const address = conduit.address();
@@ -100,59 +100,15 @@ test('Finish prints remaining comments and published URLs to stdout and exits', 
         { id: 'agent', file: 'a.txt', line: 1, side: 'new', body: 'Agent finding' },
       ]),
     );
-    const binary = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
-    child = spawn(
-      binary,
-      [
-        '--file',
-        'review.diff',
-        '--no-open',
-        '--port',
-        '0',
-        '--phab-revision',
-        'D123',
-        '--review-notes-file',
-        'notes.json',
-      ],
+    server = await startLrv(
+      ['--file', 'review.diff', '--phab-revision', 'D123', '--review-notes-file', 'notes.json'],
       {
         cwd: root,
-        env: {
-          ...process.env,
-          PHABRICATOR_BASE_URL: base,
-          PHABRICATOR_API_KEY: 'test-token',
-          LRV_SERVER_DIR: path.join(root, 'servers'),
-          LRV_COMMENT_DB: path.join(root, 'comments.db'),
-          XDG_CONFIG_HOME: path.join(root, 'config'),
-        },
+        env: lrvEnv(root, { PHABRICATOR_BASE_URL: base, PHABRICATOR_API_KEY: 'test-token' }),
       },
     );
-    let stdout = '';
-    child.stdout!.on('data', (data: Buffer) => {
-      stdout += data.toString();
-    });
-    const server = child;
-    const url = await new Promise<string>((resolve, reject) => {
-      let output = '';
-      const timer = setTimeout(() => reject(new Error(`Startup timeout: ${output}`)), 15000);
-      server.stderr!.on('data', (data: Buffer) => {
-        output += data.toString();
-        const match = output.match(/http:\/\/127\.0\.0\.1:\d+/);
-        if (match) {
-          clearTimeout(timer);
-          resolve(match[0]);
-        }
-      });
-      server.on('error', (error) => {
-        clearTimeout(timer);
-        reject(error);
-      });
-      server.on('exit', (code) => {
-        clearTimeout(timer);
-        reject(new Error(`Server exited ${code}: ${output}`));
-      });
-    });
     await isolateConfig(page);
-    await page.goto(url);
+    await page.goto(server.url);
     await expect(page.locator('#publish-commit')).toHaveText('Publish');
     await page.evaluate(() => {
       window.__APP!.commentManager.addComment({
@@ -185,15 +141,13 @@ test('Finish prints remaining comments and published URLs to stdout and exits', 
     expect(replies).toEqual([{ content: '+1', parent: 'PHID-XCMT-parent' }]);
     await page.locator('#submit-review').click();
     await page.locator('.confirm-submit-btn').click();
-    await expect.poll(() => server.exitCode).toBe(0);
-    const result = JSON.parse(stdout);
+    await expect.poll(() => server!.child.exitCode).toBe(0);
+    const result = JSON.parse(server.stdout());
     expect(result.published).toEqual([`${base}/D123`]);
     // A stale accepted host note on someone else's revision is excluded from Finish.
     expect(result.comments).toEqual([]);
   } finally {
-    if (child && child.exitCode === null) {
-      child.kill('SIGKILL');
-    }
+    await server?.stop();
     await new Promise<void>((resolve, reject) =>
       conduit.close((error) => (error ? reject(error) : resolve())),
     );

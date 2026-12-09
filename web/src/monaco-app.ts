@@ -66,6 +66,12 @@ function applyMixin(TargetClass: Constructor, MethodsClass: Constructor) {
 
 export class MonacoApp {
   agentAttached = false;
+  commitMessageOpen = false;
+  commitMessageDrafts: AppContext['commitMessageDrafts'] = new Map();
+  declare setupCommitMessagePanel: AppContext['setupCommitMessagePanel'];
+  declare toggleCommitMessage: AppContext['toggleCommitMessage'];
+  declare renderCommitMessagePanel: AppContext['renderCommitMessagePanel'];
+  declare buildCommitMessageCard: AppContext['buildCommitMessageCard'];
   publishedCommentKeys = new Set<string>();
   publishedNoteIds = new Set<string>();
   publishedRevisionIds = new Set<string>();
@@ -132,6 +138,8 @@ export class MonacoApp {
   declare loadCommit: (idx: number) => Promise<void>;
   declare nextCommit: () => void;
   declare previousCommit: () => void;
+  declare updateDecorations: AppContext['updateDecorations'];
+  declare revealMonacoAnnotationLines: AppContext['revealMonacoAnnotationLines'];
   declare loadFile: (index: number) => Promise<void>;
   declare loadCommitView: () => void;
   declare showSettingsModal: () => void;
@@ -204,15 +212,26 @@ export class MonacoApp {
     this.commentManager.onChange(() => {
       this.persistComments();
       this.updateUI();
+      this.revealMonacoAnnotationLines();
+      this.updateDecorations();
       if (this.isStacked) {
         this.renderStackedComments();
       }
+      this.renderCommitMessagePanel();
+      if (this.currentFileIsCommit) {
+        this.loadCommitView();
+      }
     });
     this.discussionManager.onChange(() => {
+      if (this.currentFileIsCommit) {
+        this.loadCommitView();
+      }
+      this.renderCommitMessagePanel();
       this.renderReviewNotes();
       this.renderFileList();
     });
     this.reviewNoteManager.onChange(() => {
+      this.renderCommitMessagePanel();
       this.persistComments();
       this.renderReviewNotes();
       this.renderFileList();
@@ -656,6 +675,7 @@ export class MonacoApp {
     $('#help-btn')?.addEventListener('click', () => this.showKeyboardHelp());
 
     this.setupRequestReview();
+    this.setupCommitMessagePanel();
     this.setupConnectAgent();
 
     $('#submit-review')?.addEventListener('click', () => {

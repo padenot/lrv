@@ -141,6 +141,10 @@ pub struct ReviewNote {
     pub id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discussion_id: Option<String>,
+    /// The id of the host note this one answers. Only the newest comment of a host thread can be
+    /// replied to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub summary: bool,
     pub file: String,
@@ -231,6 +235,7 @@ impl ReviewNote {
             commit_idx,
             summary: false,
             discussion_id: None,
+            reply_to: None,
             read_only: true,
         }
     }
@@ -450,6 +455,7 @@ mod tests {
             commit_idx,
             summary: false,
             discussion_id: None,
+            reply_to: None,
             read_only: false,
         }
     }

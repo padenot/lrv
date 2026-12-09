@@ -269,6 +269,33 @@ index a1b2c3d..e4f5a6b 100644
     assert!(diff.commit_message.is_none());
 }
 
+/// jj show on an undescribed change prints a placeholder, which isn't a message.
+#[test]
+fn test_parse_jj_show_without_description() {
+    let diff_text = r#"Commit ID: 0912d1813f94d1944f20ce51bc89f906f2e46026
+Change ID: vqkkwwzwklqmznlnxkqtkqmxsnsonuxy
+Author   : Test User <test@example.com> (2026-12-02 11:17:28)
+Committer: Test User <test@example.com> (2026-12-02 11:20:02)
+
+    (no description set)
+
+diff --git a/a.txt b/a.txt
+index 31eb1b8241..c0b0d9bd58 100644
+--- a/a.txt
++++ b/a.txt
+@@ -1 +1 @@
+-old
++new
+"#;
+
+    let diff = lrv::diff::parse_diff(diff_text).unwrap();
+    assert_eq!(
+        diff.commit_hash.as_deref(),
+        Some("0912d1813f94d1944f20ce51bc89f906f2e46026")
+    );
+    assert!(diff.commit_message.is_none());
+}
+
 /// jj show --git -r <rev>: jj-style header with Commit ID / Author   : / indented message
 #[test]
 fn test_parse_jj_show_with_metadata() {

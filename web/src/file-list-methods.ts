@@ -191,18 +191,26 @@ export class FileListMethods {
     }
   }
 
+  // Mixin fields don't run initializers, so this starts undefined.
+  private selectingFileTreePath?: boolean;
+
   private selectFileTreePath(path: string) {
     const tree = this.fileTree;
     if (!tree) {
       return;
     }
-    for (const selectedPath of tree.getSelectedPaths()) {
-      if (selectedPath !== path) {
-        tree.getItem(selectedPath)?.deselect();
+    this.selectingFileTreePath = true;
+    try {
+      for (const selectedPath of tree.getSelectedPaths()) {
+        if (selectedPath !== path) {
+          tree.getItem(selectedPath)?.deselect();
+        }
       }
+      tree.getItem(path)?.select();
+      tree.focusPath(path);
+    } finally {
+      this.selectingFileTreePath = false;
     }
-    tree.getItem(path)?.select();
-    tree.focusPath(path);
   }
 
   renderFileList() {
@@ -274,7 +282,8 @@ export class FileListMethods {
           return;
         }
         const index = pathToIndex.get(selected);
-        if (index === undefined) {
+        // Selections the app makes itself only mirror navigation that already happened.
+        if (index === undefined || this.selectingFileTreePath) {
           return;
         }
         if (this.isStacked) {
@@ -320,14 +329,13 @@ export class FileListMethods {
       attrs: { 'data-commit': '1' },
     });
 
-    const reviewNoteCount = this.reviewNoteManager.getNotesForFile('(commit)').length;
-    const label = 'Commit message';
+    const reviewNoteCount = this.reviewNoteManager.getNotesForCommit().length;
+    const label = 'Overview';
 
     const left = el('span', { className: 'file-left' }, [
       el('span', { className: 'file-name summary-file-name', text: label }),
     ]);
-    const commentCount =
-      this.commentManager.getCommentsForFile('(commit)').length + reviewNoteCount;
+    const commentCount = this.commentManager.getCommentsForCommitIndexed().length + reviewNoteCount;
     if (commentCount > 0) {
       left.appendChild(el('span', { className: 'file-comment-badge', text: String(commentCount) }));
     }
@@ -336,7 +344,7 @@ export class FileListMethods {
       'button',
       {
         className: 'tree-row-content tree-row-button summary-row-button',
-        attrs: { type: 'button', 'aria-label': 'Review and comment on commit message' },
+        attrs: { type: 'button', 'aria-label': 'Review overview' },
       },
       [left],
     );

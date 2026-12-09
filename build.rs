@@ -17,8 +17,9 @@ fn main() {
     println!("cargo:rerun-if-changed=package.json");
     println!("cargo:rerun-if-changed=package-lock.json");
 
-    // Skip when building a crates.io package (pre-built assets are included).
-    if Path::new(".git").exists() {
+    // Build from a checkout (git, or a jj workspace without .git). A crates.io
+    // package has neither and ships the pre-built bundle instead.
+    if Path::new(".git").exists() || Path::new(".jj").exists() {
         run_web_build();
     }
 

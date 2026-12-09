@@ -1,31 +1,25 @@
 import { test, expect } from '@playwright/test';
-import { spawn, execFile, execFileSync, type ChildProcess } from 'child_process';
+import { execFile, execFileSync, type ChildProcess } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { isolateConfig } from '../test-config';
+import { LRV_BIN, lrvEnv, startLrv, type LrvServer } from '../lrv-server';
 import { commentDraftCount } from '../comment-draft-helpers';
 
 const execFileAsync = promisify(execFile);
-const binary = process.env.LRV_BIN || path.resolve(__dirname, '../../target/debug/lrv');
 
 for (const stacked of [false, true]) {
   test(`discussions in ${stacked ? 'stacked' : 'Monaco'} view`, async ({ page }) => {
     test.setTimeout(90000);
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lrv-discussions-'));
     const diffPath = path.join(root, 'review.diff');
-    const env = {
-      ...process.env,
-      LRV_SERVER_DIR: path.join(root, 'servers'),
-      LRV_COMMENT_DB: path.join(root, 'comments.db'),
-      XDG_CONFIG_HOME: path.join(root, 'config'),
-      LRV_AGENT_LEASE_SECS: '1',
-    };
-    let child: ChildProcess | null = null;
+    const env = lrvEnv(root, { LRV_AGENT_LEASE_SECS: '1' });
+    let server: LrvServer | undefined;
     const listeners: ChildProcess[] = [];
     const listen = (timeout: number) => {
-      const command = execFileAsync(binary, ['--listen', '--listen-timeout', String(timeout)], {
+      const command = execFileAsync(LRV_BIN, ['--listen', '--listen-timeout', String(timeout)], {
         cwd: root,
         env,
       });
@@ -45,35 +39,8 @@ for (const stacked of [false, true]) {
           newLines.map((line) => `+${line}\n`).join(''),
       );
       await isolateConfig(page);
-      child = spawn(binary, ['--file', diffPath, '--no-open'], { cwd: root, env });
-      const server = child;
-      let stdout = '';
-      server.stdout?.on('data', (data: Buffer) => {
-        stdout += data.toString();
-      });
-      const url = await new Promise<string>((resolve, reject) => {
-        let output = '';
-        const timer = setTimeout(
-          () => reject(new Error(`Server startup timeout: ${output}`)),
-          15000,
-        );
-        server.stderr?.on('data', (data: Buffer) => {
-          output += data.toString();
-          const match = output.match(/http:\/\/127\.0\.0\.1:\d+/);
-          if (match) {
-            clearTimeout(timer);
-            resolve(match[0]);
-          }
-        });
-        server.on('error', (error) => {
-          clearTimeout(timer);
-          reject(error);
-        });
-        server.on('exit', (code) => {
-          clearTimeout(timer);
-          reject(new Error(`Server exited ${code}: ${output}`));
-        });
-      });
+      server = await startLrv(['--file', diffPath], { cwd: root, env });
+      const url = server.url;
       const open = async () => {
         if (stacked) {
           await page
@@ -128,7 +95,7 @@ for (const stacked of [false, true]) {
       expect(await commentDraftCount(page)).toBe(0);
       const rootDiscussion = result.events[0].discussion;
       const addReply = async (body: string) => {
-        const command = execFileAsync(binary, ['--add-notes', '-'], { cwd: root, env });
+        const command = execFileAsync(LRV_BIN, ['--add-notes', '-'], { cwd: root, env });
         command.child.stdin!.end(
           JSON.stringify([
             {
@@ -503,8 +470,8 @@ for (const stacked of [false, true]) {
       await page.locator('#submit-review').click();
       await page.locator('.confirm-submit-btn').click();
       expect(await finalListener).toEqual({ status: 'ended' });
-      await expect.poll(() => server.exitCode).toBe(0);
-      const submitted = JSON.parse(stdout);
+      await expect.poll(() => server!.child.exitCode).toBe(0);
+      const submitted = JSON.parse(server.stdout());
       expect(submitted.comments).toEqual([
         { file: 'a.txt', line: 1, side: 'new', body: 'Typed review comment' },
         { file: 'a.txt', line: 1, side: 'old', body: 'Edited summary' },
@@ -515,9 +482,7 @@ for (const stacked of [false, true]) {
           listener.kill('SIGKILL');
         }
       }
-      if (child && child.exitCode === null) {
-        child.kill('SIGKILL');
-      }
+      await server?.stop();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

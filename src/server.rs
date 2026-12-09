@@ -1,7 +1,7 @@
 use crate::agent::{Discussion, DiscussionRequest};
 use crate::config::UserConfig;
 use crate::repository;
-use crate::skill::{skill_install_paths, EMBEDDED_SKILL};
+use crate::skill::skill_install_paths;
 use crate::store::CommentStore;
 use crate::themes::{load_user_themes, UserTheme};
 use crate::types::*;
@@ -804,7 +804,6 @@ pub fn create_router(state: AppState, enable_trace: bool) -> Router {
         .route("/api/file", get(get_file_content))
         .route("/api/file/preview", get(get_file_preview))
         .route("/api/file/raw", get(get_file_raw))
-        .route("/api/comment", post(add_comment))
         .route("/api/comments/sync", post(sync_comments))
         .route("/api/events", get(events))
         .route("/api/agent/review", post(request_review))
@@ -1017,13 +1016,14 @@ async fn install_skill() -> Result<Json<serde_json::Value>, StatusCode> {
         return Err(StatusCode::INTERNAL_SERVER_ERROR);
     }
 
-    for path in &paths {
+    for (path, content) in &paths {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         }
-        fs::write(path, EMBEDDED_SKILL).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        fs::write(path, content).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     }
 
+    let paths: Vec<_> = paths.into_iter().map(|(path, _)| path).collect();
     Ok(Json(serde_json::json!({
         "ok": true,
         "paths": paths,
@@ -1458,15 +1458,6 @@ async fn get_file_preview(Query(query): Query<FileQuery>) -> Result<Response, St
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
-async fn add_comment(State(state): State<AppState>, Json(comment): Json<Comment>) -> StatusCode {
-    if !comment.is_valid() {
-        return StatusCode::BAD_REQUEST;
-    }
-    let mut comments = state.comments.lock().await;
-    comments.push(comment);
-    StatusCode::OK
-}
-
 #[derive(Deserialize)]
 struct CommentSync {
     comments: Vec<Comment>,
@@ -1581,6 +1572,15 @@ async fn request_review(State(state): State<AppState>, Json(req): Json<ReviewReq
     if !state.agent.attached() && !state.launcher.running() {
         return StatusCode::CONFLICT.into_response();
     }
+    let root = state.context.working_directory.clone();
+    let diffs = state.diffs.clone();
+    let idx = req.commit_idx;
+    let context = tokio::task::spawn_blocking(move || {
+        let base = crate::review_context::base_revision(&root, &diffs);
+        crate::review_context::collect(&root, &base, &diffs[idx])
+    })
+    .await
+    .unwrap_or_default();
     let seq = state.agent.request_review(
         req.commit_idx,
         diff.commit_hash.clone(),
@@ -1588,6 +1588,7 @@ async fn request_review(State(state): State<AppState>, Json(req): Json<ReviewReq
             .as_deref()
             .and_then(|message| message.lines().next())
             .map(str::to_owned),
+        context,
     );
     (
         StatusCode::ACCEPTED,

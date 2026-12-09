@@ -1,5 +1,5 @@
 use crate::types::{
-    Comment, CommentLine, DiffResponse, NoteOrigin, ReviewAction, ReviewNote, Side,
+    rfc3339_utc, Comment, CommentLine, DiffResponse, NoteOrigin, ReviewAction, ReviewNote, Side,
 };
 use anyhow::{Context, Result};
 use reqwest::Client;
@@ -157,6 +157,8 @@ struct TransactionData {
     #[serde(rename = "authorPHID")]
     author_phid: Option<String>,
     fields: Option<serde_json::Value>,
+    #[serde(rename = "dateCreated")]
+    date_created: Option<u64>,
     comments: Vec<CommentData>,
 }
 
@@ -167,6 +169,8 @@ struct CommentData {
     #[serde(rename = "authorPHID")]
     author_phid: Option<String>,
     removed: Option<bool>,
+    #[serde(rename = "dateCreated")]
+    date_created: Option<u64>,
     content: CommentContent,
 }
 
@@ -174,6 +178,14 @@ impl CommentData {
     /// The comment's PHID, which a reply to it names, else its numeric id.
     fn note_id(&self) -> String {
         self.phid.clone().unwrap_or_else(|| self.id.to_string())
+    }
+
+    /// When the comment was written, falling back to its transaction's time.
+    fn date(&self, transaction: &TransactionData) -> Option<String> {
+        let seconds = self.date_created.or(transaction.date_created)?;
+        Some(rfc3339_utc(
+            std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds),
+        ))
     }
 }
 
@@ -247,31 +259,27 @@ impl PhabricatorClient {
         let users = self.fetch_user_names(&transactions).await;
 
         let mut notes = Vec::new();
-        for transaction in transactions {
+        // `transaction.search` lists newest first; walk it oldest first so replies follow the
+        // comments they answer even when their timestamps tie.
+        for transaction in transactions.iter().rev() {
             match transaction.transaction_type.as_deref() {
                 Some("inline") => {
                     self.append_inline_notes(
                         &mut notes,
                         &revision,
-                        &transaction,
+                        transaction,
                         &users,
                         include_done,
                     );
                 }
                 Some("comment") => {
-                    self.append_revision_notes(&mut notes, &revision, &transaction, &users);
+                    self.append_revision_notes(&mut notes, &revision, transaction, &users);
                 }
                 _ => {}
             }
         }
 
-        notes.sort_by_key(|note| {
-            (
-                note.commit_idx.unwrap_or(usize::MAX),
-                note.file.clone(),
-                note_line_start(&note.line),
-            )
-        });
+        sort_notes(&mut notes);
         Ok(notes)
     }
 
@@ -447,6 +455,10 @@ impl PhabricatorClient {
         } else {
             Side::New
         };
+        let reply_to = fields
+            .get("replyToCommentPHID")
+            .and_then(|value| value.as_str())
+            .map(str::to_string);
         let line = line as usize;
         let line = if length > 1 {
             CommentLine::Range((line, line + length as usize - 1))
@@ -474,11 +486,12 @@ impl PhabricatorClient {
                 side,
                 body: body.to_string(),
                 author: author_phid.and_then(|phid| users.get(phid).cloned()),
-                date: None,
+                date: comment.date(transaction),
                 source_url: revision.fields.uri.clone(),
                 commit_idx: None,
                 summary: false,
                 discussion_id: None,
+                reply_to: reply_to.clone(),
                 read_only: false,
             });
         }
@@ -507,12 +520,27 @@ impl PhabricatorClient {
                 Some(comment.note_id()),
                 body.to_string(),
                 author_phid.and_then(|phid| users.get(phid).cloned()),
-                None,
+                comment.date(transaction),
                 revision.fields.uri.clone(),
                 None,
             ));
         }
     }
+}
+
+/// Orders notes by location, then chronologically so a thread reads top to bottom. The sort is
+/// stable, so notes with equal timestamps keep their order.
+fn sort_notes(notes: &mut [ReviewNote]) {
+    notes.sort_by(|a, b| {
+        let key = |note: &ReviewNote| {
+            (
+                note.commit_idx.unwrap_or(usize::MAX),
+                note.file.clone(),
+                note_line_start(&note.line),
+            )
+        };
+        key(a).cmp(&key(b)).then_with(|| a.date.cmp(&b.date))
+    });
 }
 
 /// The user the API token belongs to.
@@ -2305,6 +2333,42 @@ mod tests {
         client.append_inline_notes(&mut notes, &revision, &transaction, &HashMap::new(), false);
         let ids: Vec<_> = notes.iter().map(|note| note.id.as_deref()).collect();
         assert_eq!(ids, [Some("PHID-XCMT-1"), Some("7")]);
+    }
+
+    #[test]
+    fn replies_follow_the_inline_they_answer() {
+        let client =
+            super::PhabricatorClient::new("http://phab.example".into(), "t".into()).unwrap();
+        let revision: super::RevisionData =
+            serde_json::from_value(serde_json::json!({"id": 1, "fields": {}})).unwrap();
+        // Newest first, as `transaction.search` returns them.
+        let transactions: Vec<super::TransactionData> = [
+            ("PHID-XCMT-2", 200, Some("PHID-XCMT-1")),
+            ("PHID-XCMT-1", 100, None),
+        ]
+        .iter()
+        .map(|(phid, date, reply_to)| {
+            serde_json::from_value(serde_json::json!({
+                "type": "inline",
+                "authorPHID": null,
+                "dateCreated": date,
+                "fields": {"path": "a.rs", "line": 3, "length": 1, "isNewFile": true,
+                           "replyToCommentPHID": reply_to},
+                "comments": [{"id": 7, "phid": phid, "authorPHID": null,
+                              "dateCreated": date, "content": {"raw": "text"}}]
+            }))
+            .unwrap()
+        })
+        .collect();
+        let mut notes = Vec::new();
+        for transaction in transactions.iter().rev() {
+            client.append_inline_notes(&mut notes, &revision, transaction, &HashMap::new(), false);
+        }
+        super::sort_notes(&mut notes);
+        let ids: Vec<_> = notes.iter().map(|note| note.id.as_deref()).collect();
+        assert_eq!(ids, [Some("PHID-XCMT-1"), Some("PHID-XCMT-2")]);
+        assert_eq!(notes[0].date.as_deref(), Some("1970-01-01T00:01:40.000Z"));
+        assert_eq!(notes[1].reply_to.as_deref(), Some("PHID-XCMT-1"));
     }
 
     #[test]

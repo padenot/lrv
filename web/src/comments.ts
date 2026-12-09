@@ -116,12 +116,15 @@ export class CommentManager {
   }
 
   getCommentsForFileIndexed(file: string): Array<{ comment: ReviewComment; index: number }> {
+    return this.getCommentsForCommitIndexed().filter(({ comment }) => comment.file === file);
+  }
+
+  getCommentsForCommitIndexed(): Array<{ comment: ReviewComment; index: number }> {
     return this.comments
       .map((comment, index) => ({ comment, index }))
       .filter(
-        ({ comment: c }) =>
-          c.file === file &&
-          (this.currentCommitIdx === null || c.commit_idx === this.currentCommitIdx),
+        ({ comment }) =>
+          this.currentCommitIdx === null || comment.commit_idx === this.currentCommitIdx,
       );
   }
 
