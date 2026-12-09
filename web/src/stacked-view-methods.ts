@@ -1153,6 +1153,7 @@ export class StackedViewMethods {
         --diffs-bg-selection-number-override: var(--accent-color);
       }
       [data-diffs-header="default"] {
+        padding-inline-end: var(--review-right-inset);
         min-height: calc(1lh + (var(--diffs-gap-block, var(--diffs-gap-fallback)) * 2));
         box-shadow: inset 0 -1px var(--border-color), 0 2px 4px color-mix(in srgb, var(--text-primary) 12%, transparent);
       }

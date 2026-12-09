@@ -42,6 +42,8 @@
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5);
   --ui-transition: 150ms;
   --commit-bar-height: 39px;
+  --review-left-inset: 12px;
+  --review-right-inset: 6px;
 }
 
 /* Prevent flash of default theme: hide body until UI theme is applied */
@@ -167,7 +169,7 @@ body {
 
 .header {
   background: var(--bg-secondary);
-  padding: 4px 16px;
+  padding: 4px var(--review-right-inset) 4px var(--review-left-inset);
   border-bottom: 1px solid var(--border-color);
   display: flex;
   justify-content: space-between;
@@ -2239,7 +2241,7 @@ body:not(.agent-attached) .discuss-hint {
 .series-review-summary {
   min-height: var(--commit-bar-height);
   align-content: center;
-  padding: 4px 12px;
+  padding: 4px 12px 4px var(--review-left-inset);
   color: var(--text-secondary);
   font-size: 11px;
   border-bottom: 1px solid var(--border-color);
@@ -2416,7 +2418,7 @@ body:not(.agent-attached) .discuss-hint {
   min-height: var(--commit-bar-height);
   align-items: center;
   gap: 12px;
-  padding: 4px 16px 4px 6px;
+  padding: 4px var(--review-right-inset) 4px 6px;
   border-bottom: 1px solid var(--border-color);
   background: var(--bg-secondary);
   font-size: 12px;
