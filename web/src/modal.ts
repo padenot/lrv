@@ -6,6 +6,7 @@ type OpenModalParams = {
   modalClass?: string;
   footerContent?: Node | Node[];
   onKeydown?: (e: KeyboardEvent) => void;
+  onClose?: () => void;
 };
 
 type OpenModalResult = {
@@ -22,6 +23,7 @@ export function openModal({
   modalClass = '',
   footerContent = [],
   onKeydown,
+  onClose,
 }: OpenModalParams): OpenModalResult {
   const overlay = el('div', { className: 'submit-modal-overlay' });
 
@@ -89,6 +91,7 @@ export function openModal({
   let handleEscape: ((e: KeyboardEvent) => void) | undefined;
   const close = () => {
     overlay.remove();
+    onClose?.();
     document.removeEventListener('keydown', onTrap);
     if (handleEscape) {
       document.removeEventListener('keydown', handleEscape);

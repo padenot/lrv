@@ -497,6 +497,14 @@ export class StackedViewMethods {
     });
   }
 
+  previewStackedTheme(theme: string) {
+    if (!this.stackedCodeView || !this.stackedViewOptions) {
+      return;
+    }
+    this.stackedViewOptions = { ...this.stackedViewOptions, themeType: themeTypeFor(theme) };
+    this.stackedCodeView.setOptions(this.stackedViewOptions);
+  }
+
   updateStackedDiffStyle() {
     if (!this.stackedCodeView || !this.stackedViewOptions) {
       return;
