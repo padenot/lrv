@@ -864,7 +864,6 @@ body {
 .commit-message-card {
   border: 1px solid var(--border-color);
   border-radius: 4px;
-  margin-bottom: 16px;
   overflow: hidden;
 }
 
@@ -2446,19 +2445,18 @@ button#commit-bar-title {
   cursor: pointer;
 }
 
-button#commit-bar-title::before {
+button#commit-bar-title::after {
   content: '';
   display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin: 0 8px 2px 2px;
-  border-right: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-  transform: rotate(-45deg);
+  vertical-align: middle;
+  margin-left: 8px;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid currentColor;
 }
 
-button#commit-bar-title[aria-expanded='true']::before {
-  transform: rotate(45deg);
+button#commit-bar-title[aria-expanded='true']::after {
+  transform: rotate(90deg);
 }
 
 button#commit-bar-title:hover {
