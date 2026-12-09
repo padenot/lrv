@@ -112,7 +112,9 @@ Notes:
   `--review-notes-file`. The author can then Address, Reply, or Ignore those
   local reviewer comments in the UI before finishing.
 - Edit accepts an agent note with replacement text for Finish, Publish and recovery; Undo discards the edit and restores the original.
-- Phabricator notes use `PHABRICATOR_API_KEY` or `PHABRICATOR_TOKEN`, falling back to the token in `~/.arcrc` (written by `moz-phab install-certificate`); set
+- Phabricator notes use `PHABRICATOR_API_KEY` or `PHABRICATOR_TOKEN`, falling
+  back to the token in `~/.arcrc` on Mac/Linux and `%APPDATA%/.arcrc` on
+  Windows (written by `moz-phab install-certificate`); set
   `PHABRICATOR_BASE_URL` or pass `--phab-base-url` for non-Mozilla instances.
   Threads marked done are collapsed by default. Click the Done label to read
   the thread and its replies.
