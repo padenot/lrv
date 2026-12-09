@@ -103,7 +103,7 @@ async function selectFile(page: Page, pathOrName: string) {
 async function openStackedView(page: Page) {
   await openApp(page, { requireEditor: false });
   await page.locator('#toggle-stacked').click();
-  await expect(page.locator('#toggle-stacked')).toHaveText('Mode: Stacked');
+  await expect(page.locator('#toggle-stacked')).toHaveAttribute('aria-label', 'Stacked files; switch to file by file');
   await page.locator('.stacked-code-view diffs-container').first().waitFor({ timeout: 10000 });
 }
 
@@ -1278,13 +1278,13 @@ test.describe('Review Workflow E2E', () => {
     const toggle = page.locator('#toggle-view');
     const diffs = page.locator('.stacked-code-view diffs-container pre[data-diff-type]');
     await expect(toggle).toBeVisible();
-    await expect(toggle).toHaveText('View: Side-by-Side');
+    await expect(toggle).toHaveAttribute('aria-label', 'Side-by-side diff; switch to inline');
     await expect(diffs.first()).toHaveAttribute('data-diff-type', 'split');
 
     await addStackedComment(page, 'Comment before toggling');
 
     await toggle.click();
-    await expect(toggle).toHaveText('View: Inline');
+    await expect(toggle).toHaveAttribute('aria-label', 'Inline diff; switch to side-by-side');
     await expect(page.locator('.stacked-code-view pre[data-diff-type="split"]')).toHaveCount(0);
     await expect(diffs.first()).toHaveAttribute('data-diff-type', 'single');
     await expect(page.locator('.stacked-comment-box')).toContainText('Comment before toggling');
@@ -1310,16 +1310,16 @@ test.describe('Review Workflow E2E', () => {
 
     await page.locator('body').click({ position: { x: 1, y: 1 } });
     await page.keyboard.press('s');
-    await expect(toggle).toHaveText('View: Side-by-Side');
+    await expect(toggle).toHaveAttribute('aria-label', 'Side-by-side diff; switch to inline');
     await expect(diffs.first()).toHaveAttribute('data-diff-type', 'split');
     await expect(page.locator('.stacked-comment-box')).toHaveCount(2);
 
     await page.keyboard.press('s');
-    await expect(toggle).toHaveText('View: Inline');
+    await expect(toggle).toHaveAttribute('aria-label', 'Inline diff; switch to side-by-side');
     await page.locator('#toggle-stacked').click();
-    await expect(page.locator('#toggle-stacked')).toHaveText('Mode: File by file');
+    await expect(page.locator('#toggle-stacked')).toHaveAttribute('aria-label', 'File by file; switch to stacked files');
     await expect(toggle).toBeVisible();
-    await expect(toggle).toHaveText('View: Inline');
+    await expect(toggle).toHaveAttribute('aria-label', 'Inline diff; switch to side-by-side');
     await page.locator('#toggle-stacked').click();
     await expect(diffs.first()).toHaveAttribute('data-diff-type', 'single');
   });
@@ -1580,14 +1580,14 @@ test.describe('Review Workflow E2E', () => {
     await openApp(page);
     const toggle = page.locator('#toggle-view');
     await toggle.click();
-    await expect(toggle).toHaveText('View: Inline');
+    await expect(toggle).toHaveAttribute('aria-label', 'Inline diff; switch to side-by-side');
 
     await page.locator('#settings-btn').click();
     await expect(page.locator('#split-view')).toBeChecked();
     await page.locator('select[name="color_scheme"]').selectOption('github-dark');
     await page.locator('.save-btn').click();
     await expect(page.locator('text=Saved!')).toBeVisible({ timeout: 2000 });
-    await expect(toggle).toHaveText('View: Side-by-Side');
+    await expect(toggle).toHaveAttribute('aria-label', 'Side-by-side diff; switch to inline');
   });
 
   test('should display renamed files correctly', async ({ page }) => {

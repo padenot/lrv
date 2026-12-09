@@ -966,7 +966,10 @@ test.describe('Series: stacked-mode comments stay scoped to their own commit', (
 
     // Both series commits touch shared.txt at the same line number.
     await page.locator('#toggle-stacked').click();
-    await expect(page.locator('#toggle-stacked')).toHaveText('Mode: Stacked');
+    await expect(page.locator('#toggle-stacked')).toHaveAttribute(
+      'aria-label',
+      'Stacked files; switch to file by file',
+    );
     await page.locator('.stacked-code-view diffs-container').first().waitFor({ timeout: 10000 });
 
     const commits = page.locator('#commit-strip .series-commit');

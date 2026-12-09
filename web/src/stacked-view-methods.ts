@@ -169,7 +169,14 @@ export class StackedViewMethods {
       return;
     }
     toggle.classList.toggle('active', this.isStacked);
-    toggle.textContent = this.isStacked ? 'Mode: Stacked' : 'Mode: File by file';
+    const label = this.isStacked
+      ? 'Stacked files; switch to file by file'
+      : 'File by file; switch to stacked files';
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    toggle.innerHTML = this.isStacked
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="7" rx="1"/><rect x="4" y="14" width="16" height="7" rx="1"/><path d="M7 6.5h8M7 17.5h8"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M7 8h10M7 12h8M7 16h10"/></svg>';
     toggle.setAttribute('aria-pressed', String(this.isStacked));
   }
 

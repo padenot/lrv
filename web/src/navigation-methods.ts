@@ -144,7 +144,14 @@ export class NavigationMethods {
     if (!btn) {
       return;
     }
-    btn.textContent = this.isInline ? 'View: Inline' : 'View: Side-by-Side';
+    const label = this.isInline
+      ? 'Inline diff; switch to side-by-side'
+      : 'Side-by-side diff; switch to inline';
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    btn.innerHTML = this.isInline
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M6 8h12M6 12h8M6 16h10"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M5 8h5M5 12h4M14 8h5M14 12h4"/></svg>';
     btn.setAttribute('aria-pressed', String(this.isInline));
   }
 
