@@ -583,13 +583,6 @@ body {
   font-size: 12px;
 }
 
-.file-list-summary {
-  min-height: 16px;
-  margin-top: 8px;
-  color: var(--text-secondary);
-  font-size: 11px;
-}
-
 .file-list-scroll {
   flex: 1;
   min-height: 0;
@@ -726,10 +719,6 @@ body {
 }
 
 #sidebar .stats {
-  padding: 0 2px;
-}
-
-#sidebar .file-list-summary {
   padding: 0 2px;
 }
 

@@ -155,7 +155,6 @@ export class FileListMethods {
     filter?.addEventListener('input', () => {
       this.fileListFilter = filter.value.trim().toLowerCase();
       this.fileTree?.setSearch(this.fileListFilter || null);
-      this.renderSummary(this.visibleFileCount());
     });
 
     collapseAll?.addEventListener('click', () => {
@@ -230,7 +229,6 @@ export class FileListMethods {
       list.appendChild(
         el('li', { className: 'file-list-empty', text: 'No files match the current filter.' }),
       );
-      this.renderSummary(0);
       return;
     }
 
@@ -305,7 +303,6 @@ export class FileListMethods {
       }
     }
 
-    this.renderSummary(this.visibleFileCount());
     requestAnimationFrame(() => {
       // Stacked scrolling can rebuild the sidebar before this frame runs.
       if (this.fileTree === tree && selectedPath && !this.currentFileIsCommit) {
@@ -315,33 +312,8 @@ export class FileListMethods {
     });
   }
 
-  private renderSummary(visibleFiles: number) {
-    const summary = document.getElementById('file-list-summary');
-    if (!summary) {
-      return;
-    }
-    const totalFiles = this.files.length;
-    const filterLabel = this.fileListFilter ? ` matching "${this.fileListFilter}"` : '';
-    summary.textContent =
-      visibleFiles === totalFiles && !this.fileListFilter
-        ? `${totalFiles} files`
-        : `${visibleFiles} of ${totalFiles} files${filterLabel}`;
-  }
-
   private currentPath() {
     return this.currentFileIsCommit ? null : (this.files[this.currentFileIndex]?.path ?? null);
-  }
-
-  private visibleFileCount() {
-    if (!this.fileListFilter) {
-      return this.files.length;
-    }
-    const filter = this.fileListFilter.toLowerCase();
-    return this.files.filter(
-      (file) =>
-        file.path.toLowerCase().includes(filter) ||
-        Boolean(file.old_path?.toLowerCase().includes(filter)),
-    ).length;
   }
 
   private computeFileDelta(file: DiffFile) {
