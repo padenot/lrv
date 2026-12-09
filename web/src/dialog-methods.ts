@@ -9,6 +9,7 @@ import type { ReviewComment } from './comments';
 import { openModal } from './modal';
 import { fetchJSON } from './api';
 import { resolveAppConfig } from './config';
+import { applyMonoFont } from './font';
 import { IS_MAC } from './platform';
 import { KEYBOARD_SHORTCUTS } from './shortcuts';
 import type { AppContext } from './types/app';
@@ -362,6 +363,7 @@ export class DialogMethods {
 
         if (response.ok) {
           this.config = newConfig;
+          applyMonoFont(this.config.font);
           this.isInline = !this.config.split_view;
           this.updateViewToggleLabel();
           monaco.editor.setTheme(this.config.color_scheme);

@@ -18,6 +18,7 @@ import {
 import { CUSTOM_THEMES } from './themes';
 import { markAppReady } from './ui-signals';
 import { sortDiffFiles } from './file-order';
+import { applyMonoFont } from './font';
 
 import { FileDataMethods } from './file-data-methods';
 import { FileListMethods } from './file-list-methods';
@@ -282,6 +283,7 @@ export class MonacoApp {
       console.info('[app] init: responses received in', Math.round(performance.now() - t0), 'ms');
     }
     this.config = resolveAppConfig(configData);
+    applyMonoFont(this.config.font);
     this.context = contextData;
     if (this.context.title) {
       document.title = this.context.title;
