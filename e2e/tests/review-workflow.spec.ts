@@ -380,8 +380,8 @@ test.describe('Review Workflow E2E', () => {
     await openApp(page);
     await page.locator('.monaco-editor').first().waitFor({ timeout: 7000 });
 
-    const startLine = page.locator('.modified .line-numbers').nth(1);
-    const endLine = page.locator('.modified .line-numbers').nth(3);
+    const startLine = page.locator('.modified .line-numbers').filter({ hasText: /^2$/ }).first();
+    const endLine = page.locator('.modified .line-numbers').filter({ hasText: /^4$/ }).first();
     await startLine.hover();
     await page.mouse.down();
     await expect(page.locator('.inline-comment-box')).toHaveCount(0);
