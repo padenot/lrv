@@ -103,7 +103,10 @@ async function selectFile(page: Page, pathOrName: string) {
 async function openStackedView(page: Page) {
   await openApp(page, { requireEditor: false });
   await page.locator('#toggle-stacked').click();
-  await expect(page.locator('#toggle-stacked')).toHaveAttribute('aria-label', 'Stacked files; switch to file by file');
+  await expect(page.locator('#toggle-stacked')).toHaveAttribute(
+    'aria-label',
+    'Stacked files; switch to file by file',
+  );
   await page.locator('.stacked-code-view diffs-container').first().waitFor({ timeout: 10000 });
 }
 
@@ -1317,7 +1320,10 @@ test.describe('Review Workflow E2E', () => {
     await page.keyboard.press('s');
     await expect(toggle).toHaveAttribute('aria-label', 'Inline diff; switch to side-by-side');
     await page.locator('#toggle-stacked').click();
-    await expect(page.locator('#toggle-stacked')).toHaveAttribute('aria-label', 'File by file; switch to stacked files');
+    await expect(page.locator('#toggle-stacked')).toHaveAttribute(
+      'aria-label',
+      'File by file; switch to stacked files',
+    );
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute('aria-label', 'Inline diff; switch to side-by-side');
     await page.locator('#toggle-stacked').click();
@@ -1586,6 +1592,23 @@ test.describe('Review Workflow E2E', () => {
     await expect.poll(color).toBe('#333333');
     await page.locator('.cancel-btn').click();
     await expect.poll(color).toBe(original);
+  });
+
+  test('settings checkbox descriptions toggle their controls', async ({ page }) => {
+    await openApp(page);
+    await page.locator('#settings-btn').click();
+    for (const id of [
+      'split-view',
+      'word-wrap',
+      'ligatures',
+      'auto-close-tab',
+      'auto-fetch-comments',
+    ]) {
+      const checkbox = page.locator(`#${id}`);
+      const before = await checkbox.isChecked();
+      await page.locator(`.checkbox-wrapper label[for="${id}"]`).click();
+      await expect(checkbox).toBeChecked({ checked: !before });
+    }
   });
 
   test('saving settings resets the view toggle label to the split view setting', async ({

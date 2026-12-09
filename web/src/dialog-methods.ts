@@ -228,7 +228,6 @@ export class DialogMethods {
     ]);
 
     const splitViewField = el('div', { className: 'settings-field' }, [
-      el('label', { attrs: { for: 'split-view' }, text: 'Split View' }),
       el('div', { className: 'checkbox-wrapper' }, [
         el('input', {
           attrs: {
@@ -238,12 +237,14 @@ export class DialogMethods {
             checked: currentSplitView,
           },
         }),
-        el('span', { text: 'Show original and modified side-by-side' }),
+        el('label', {
+          attrs: { for: 'split-view' },
+          text: 'Show original and modified side-by-side',
+        }),
       ]),
     ]);
 
     const autoCloseField = el('div', { className: 'settings-field' }, [
-      el('label', { attrs: { for: 'auto-close-tab' }, text: 'Auto-Close Tab' }),
       el('div', { className: 'checkbox-wrapper' }, [
         el('input', {
           attrs: {
@@ -253,12 +254,14 @@ export class DialogMethods {
             checked: currentAutoCloseTab,
           },
         }),
-        el('span', { text: 'Automatically close tab after finishing review' }),
+        el('label', {
+          attrs: { for: 'auto-close-tab' },
+          text: 'Automatically close tab after finishing review',
+        }),
       ]),
     ]);
 
     const wordWrapField = el('div', { className: 'settings-field' }, [
-      el('label', { attrs: { for: 'word-wrap' }, text: 'Word Wrap' }),
       el('div', { className: 'checkbox-wrapper' }, [
         el('input', {
           attrs: {
@@ -268,12 +271,14 @@ export class DialogMethods {
             checked: currentWordWrap,
           },
         }),
-        el('span', { text: 'Wrap long lines instead of scrolling horizontally' }),
+        el('label', {
+          attrs: { for: 'word-wrap' },
+          text: 'Wrap long lines instead of scrolling horizontally',
+        }),
       ]),
     ]);
 
     const ligaturesField = el('div', { className: 'settings-field' }, [
-      el('label', { attrs: { for: 'ligatures' }, text: 'Ligatures' }),
       el('div', { className: 'checkbox-wrapper' }, [
         el('input', {
           attrs: {
@@ -283,12 +288,14 @@ export class DialogMethods {
             checked: currentLigatures,
           },
         }),
-        el('span', { text: 'Render font ligatures such as => and != as single glyphs' }),
+        el('label', {
+          attrs: { for: 'ligatures' },
+          text: 'Render font ligatures such as => and != as single glyphs',
+        }),
       ]),
     ]);
 
     const autoFetchField = el('div', { className: 'settings-field' }, [
-      el('label', { attrs: { for: 'auto-fetch-comments' }, text: 'Existing Comments' }),
       el('div', { className: 'checkbox-wrapper' }, [
         el('input', {
           attrs: {
@@ -298,7 +305,8 @@ export class DialogMethods {
             checked: currentAutoFetch,
           },
         }),
-        el('span', {
+        el('label', {
+          attrs: { for: 'auto-fetch-comments' },
           text: 'Load comments from the commit’s Phabricator revision or GitHub PR (applies on next launch)',
         }),
       ]),
