@@ -62,6 +62,7 @@ fn get_project_context() -> ProjectContext {
         claude_skill_installed: skill::all_skills_installed(),
         comment_store_error: None,
         phabricator_available: false,
+        expand_done_threads: false,
         phabricator_revisions: Vec::new(),
         own_revisions: Vec::new(),
     }
@@ -240,7 +241,7 @@ struct Args {
     #[arg(long)]
     phab_base_url: Option<String>,
 
-    /// Include Phabricator inline comments marked done
+    /// Expand Phabricator threads marked done (collapsed by default)
     #[arg(long)]
     phab_include_done: bool,
 
@@ -776,7 +777,6 @@ async fn shutdown_signal() -> i32 {
 async fn fetch_phab_notes(
     client: &PhabricatorClient,
     revisions: Vec<(usize, String)>,
-    include_done: bool,
     diffs: &[DiffResponse],
 ) -> Vec<(usize, String, Result<Vec<ReviewNote>>)> {
     let semaphore = Arc::new(tokio::sync::Semaphore::new(4));
@@ -789,7 +789,7 @@ async fn fetch_phab_notes(
             eprintln!("Loading review comments from Phabricator {revision}...");
             let fetched = tokio::time::timeout(
                 Duration::from_secs(30),
-                client.fetch_review_notes(&revision, include_done),
+                client.fetch_review_notes(&revision),
             )
             .await
             .context("timed out")
@@ -808,7 +808,7 @@ async fn fetch_phab_notes(
                 note.commit_idx = Some(idx);
             }
             eprintln!(
-                "Loaded {} active review note{} from {}",
+                "Loaded {} review note{} from {}",
                 notes.len(),
                 if notes.len() == 1 { "" } else { "s" },
                 revision
@@ -823,7 +823,6 @@ async fn fetch_phab_notes(
 async fn load_phabricator_notes(
     revisions: &[String],
     base_url: &str,
-    include_done: bool,
     diffs: &[DiffResponse],
 ) -> Result<Vec<ReviewNote>> {
     if revisions.is_empty() {
@@ -836,7 +835,6 @@ async fn load_phabricator_notes(
     for (_, _, fetched) in fetch_phab_notes(
         &client,
         revisions.iter().cloned().enumerate().collect(),
-        include_done,
         diffs,
     )
     .await
@@ -849,7 +847,7 @@ async fn load_phabricator_notes(
 
 /// Load the comments of the Phabricator revision(s) named by the commits' `Differential Revision:`
 /// trailers. `None` when no commit has one. Failures are warnings: the review must open regardless.
-async fn auto_fetch_phab(diffs: &[DiffResponse], include_done: bool) -> Option<Vec<ReviewNote>> {
+async fn auto_fetch_phab(diffs: &[DiffResponse]) -> Option<Vec<ReviewNote>> {
     let messages: Vec<Option<&str>> = diffs.iter().map(|d| d.commit_message.as_deref()).collect();
     let revisions: Vec<(usize, String, u32)> =
         phabricator::resolve_phab_targets(&[], "", &messages)
@@ -883,9 +881,7 @@ async fn auto_fetch_phab(diffs: &[DiffResponse], include_done: bool) -> Option<V
     }
     let mut results = Vec::new();
     for (base, revisions) in hosts {
-        results.extend(
-            fetch_phab_notes(&client.with_base_url(base), revisions, include_done, diffs).await,
-        );
+        results.extend(fetch_phab_notes(&client.with_base_url(base), revisions, diffs).await);
     }
     results.sort_by_key(|(idx, _, _)| *idx);
     let mut notes = Vec::new();
@@ -1299,6 +1295,7 @@ async fn main() -> Result<()> {
     };
 
     project_context.own_revisions = vec![None; diffs.len()];
+    project_context.expand_done_threads = args.phab_include_done;
     let mut review_notes = Vec::new();
     for path in &args.review_notes_file {
         review_notes.extend(load_startup_review_notes_file(path)?);
@@ -1344,15 +1341,10 @@ async fn main() -> Result<()> {
         }
     };
     let fetch_notes = async {
-        let named = load_phabricator_notes(
-            &named_revisions,
-            &phab_base_url,
-            args.phab_include_done,
-            &diffs,
-        );
+        let named = load_phabricator_notes(&named_revisions, &phab_base_url, &diffs);
         let trailers = async {
             if named_revisions.len() < args.phab_revisions.len() || config_fetch {
-                auto_fetch_phab(&diffs, args.phab_include_done).await
+                auto_fetch_phab(&diffs).await
             } else {
                 None
             }

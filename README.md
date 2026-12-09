@@ -74,6 +74,8 @@ Useful flags:
                   can be repeated
 --phab-revision D123456
                   Render Phabricator review comments inline with the diff
+--phab-include-done
+                  Start Phabricator threads marked done expanded
 --config-dir       Print the config directory path and exit
 --list-reviews     List review sessions stored in the local comment database
 --recover [<ID>]   Print a stored session's comments (default: the most recent)
@@ -112,6 +114,8 @@ Notes:
 - Edit accepts an agent note with replacement text for Finish, Publish and recovery; Undo discards the edit and restores the original.
 - Phabricator notes use `PHABRICATOR_API_KEY` or `PHABRICATOR_TOKEN`, falling back to the token in `~/.arcrc` (written by `moz-phab install-certificate`); set
   `PHABRICATOR_BASE_URL` or pass `--phab-base-url` for non-Mozilla instances.
+  Threads marked done are collapsed by default. Click the Done label to read
+  the thread and its replies.
 - `lrv --version` prints the current version and can warn if a newer release exists.
 
 Add notes to a review that is already open by running this from the repository:

@@ -66,6 +66,7 @@ fn test_project_context() {
         comment_store_error: None,
         phabricator_available: false,
         phabricator_revisions: Vec::new(),
+        expand_done_threads: false,
         own_revisions: Vec::new(),
     };
 

@@ -245,11 +245,7 @@ impl PhabricatorClient {
         }
     }
 
-    pub async fn fetch_review_notes(
-        &self,
-        revision: &str,
-        include_done: bool,
-    ) -> Result<Vec<ReviewNote>> {
+    pub async fn fetch_review_notes(&self, revision: &str) -> Result<Vec<ReviewNote>> {
         let revision_id = parse_revision_id(revision).context("Invalid Phabricator revision")?;
         let monogram = format!("D{revision_id}");
         let (revision, transactions) = tokio::try_join!(
@@ -264,13 +260,7 @@ impl PhabricatorClient {
         for transaction in transactions.iter().rev() {
             match transaction.transaction_type.as_deref() {
                 Some("inline") => {
-                    self.append_inline_notes(
-                        &mut notes,
-                        &revision,
-                        transaction,
-                        &users,
-                        include_done,
-                    );
+                    self.append_inline_notes(&mut notes, &revision, transaction, &users);
                 }
                 Some("comment") => {
                     self.append_revision_notes(&mut notes, &revision, transaction, &users);
@@ -422,7 +412,6 @@ impl PhabricatorClient {
         revision: &RevisionData,
         transaction: &TransactionData,
         users: &HashMap<String, String>,
-        include_done: bool,
     ) {
         let fields = transaction
             .fields
@@ -432,10 +421,6 @@ impl PhabricatorClient {
             .get("isDone")
             .and_then(|value| value.as_bool())
             .unwrap_or(false);
-        if is_done && !include_done {
-            return;
-        }
-
         let Some(file_path) = fields.get("path").and_then(|value| value.as_str()) else {
             return;
         };
@@ -2331,7 +2316,7 @@ mod tests {
         }))
         .unwrap();
         let mut notes = Vec::new();
-        client.append_inline_notes(&mut notes, &revision, &transaction, &HashMap::new(), true);
+        client.append_inline_notes(&mut notes, &revision, &transaction, &HashMap::new());
         let ids: Vec<_> = notes.iter().map(|note| note.id.as_deref()).collect();
         assert_eq!(ids, [Some("PHID-XCMT-1"), Some("7")]);
         assert!(notes.iter().all(|note| note.done));
@@ -2364,7 +2349,7 @@ mod tests {
         .collect();
         let mut notes = Vec::new();
         for transaction in transactions.iter().rev() {
-            client.append_inline_notes(&mut notes, &revision, transaction, &HashMap::new(), false);
+            client.append_inline_notes(&mut notes, &revision, transaction, &HashMap::new());
         }
         super::sort_notes(&mut notes);
         let ids: Vec<_> = notes.iter().map(|note| note.id.as_deref()).collect();
