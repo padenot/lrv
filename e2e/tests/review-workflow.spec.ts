@@ -1395,6 +1395,9 @@ test.describe('Review Workflow E2E', () => {
     const header = file.locator('[data-diffs-header="default"]');
     await expect(header).toHaveCSS('min-height', '36px');
     await expect(file.locator('.stacked-file-status.status-modified')).toHaveCount(0);
+    await expect(header.locator('[data-additions-count]')).toHaveCount(1);
+    await expect(header.locator('[data-deletions-count]')).toHaveCount(1);
+    await expect(file.locator('.stacked-file-meta')).toHaveCount(0);
     await expect(fileTreeRow(page, 'test.txt')).not.toHaveAttribute(
       'data-item-git-status',
       'modified',

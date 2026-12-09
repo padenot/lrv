@@ -664,25 +664,15 @@ export class StackedViewMethods {
     return parsed ?? null;
   }
 
-  private buildHeaderMetadata(file: DiffFile): HTMLElement {
-    const { additions, deletions } = this.fileDelta(file);
-    const meta = el('span', { className: 'stacked-file-meta' });
-    if (additions > 0) {
-      meta.appendChild(el('span', { className: 'delta-add', text: `+${additions}` }));
+  private buildHeaderMetadata(file: DiffFile): HTMLElement | null {
+    if (file.status === 'modified') {
+      return null;
     }
-    if (deletions > 0) {
-      meta.appendChild(el('span', { className: 'delta-del', text: `-${deletions}` }));
-    }
-    if (file.status !== 'modified') {
-      meta.appendChild(
-        el('span', {
-          className: `stacked-file-status status-${file.status}`,
-          text: file.status[0]?.toUpperCase() ?? '?',
-          attrs: { title: file.status },
-        }),
-      );
-    }
-    return meta;
+    return el('span', {
+      className: `stacked-file-status status-${file.status}`,
+      text: file.status[0]?.toUpperCase() ?? '?',
+      attrs: { title: file.status },
+    });
   }
 
   private renderBinaryFileNotice(file: DiffFile): HTMLElement {
@@ -1118,21 +1108,6 @@ export class StackedViewMethods {
       return '-';
     }
     return ' ';
-  }
-
-  private fileDelta(file: DiffFile) {
-    let additions = 0;
-    let deletions = 0;
-    for (const hunk of file.hunks) {
-      for (const line of hunk.lines) {
-        if (line.type === 'add') {
-          additions += 1;
-        } else if (line.type === 'delete') {
-          deletions += 1;
-        }
-      }
-    }
-    return { additions, deletions };
   }
 
   private toAnnotationSide(side: Side): AnnotationSide {
