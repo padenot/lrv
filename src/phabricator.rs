@@ -492,6 +492,7 @@ impl PhabricatorClient {
                 summary: false,
                 discussion_id: None,
                 reply_to: reply_to.clone(),
+                done: is_done,
                 read_only: false,
             });
         }
@@ -2325,14 +2326,15 @@ mod tests {
         let transaction: super::TransactionData = serde_json::from_value(serde_json::json!({
             "type": "inline",
             "authorPHID": null,
-            "fields": {"path": "a.rs", "line": 3, "length": 1, "isNewFile": true},
+            "fields": {"path": "a.rs", "line": 3, "length": 1, "isNewFile": true, "isDone": true},
             "comments": [comment(Some("PHID-XCMT-1")), comment(None)]
         }))
         .unwrap();
         let mut notes = Vec::new();
-        client.append_inline_notes(&mut notes, &revision, &transaction, &HashMap::new(), false);
+        client.append_inline_notes(&mut notes, &revision, &transaction, &HashMap::new(), true);
         let ids: Vec<_> = notes.iter().map(|note| note.id.as_deref()).collect();
         assert_eq!(ids, [Some("PHID-XCMT-1"), Some("7")]);
+        assert!(notes.iter().all(|note| note.done));
     }
 
     #[test]
