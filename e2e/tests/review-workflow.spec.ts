@@ -1387,6 +1387,20 @@ test.describe('Review Workflow E2E', () => {
     await expect(page.locator('#comment-count')).toHaveText('0');
   });
 
+  test('stacked modified files have a compact header without an M badge', async ({ page }) => {
+    await openStackedView(page);
+    const file = page
+      .locator('.stacked-code-view diffs-container', { hasText: 'test.txt' })
+      .first();
+    const header = file.locator('[data-diffs-header="default"]');
+    await expect(header).toHaveCSS('min-height', '36px');
+    await expect(file.locator('.stacked-file-status.status-modified')).toHaveCount(0);
+    await expect(fileTreeRow(page, 'test.txt')).not.toHaveAttribute(
+      'data-item-git-status',
+      'modified',
+    );
+  });
+
   test('stacked mode can expand unmodified lines in the last file', async ({ page }) => {
     if (!testRepoPath) {
       throw new Error('Test repo not initialized');

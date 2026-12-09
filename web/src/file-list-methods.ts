@@ -247,10 +247,9 @@ export class FileListMethods {
       sort: (left, right) => compareFilePaths(left.path, right.path),
       initialExpansion: this.fileTreeExpansion ?? 'open',
       initialSelectedPaths: selectedPath && !this.currentFileIsCommit ? [selectedPath] : [],
-      gitStatus: this.files.map((file) => ({
-        path: file.path,
-        status: this.gitStatus(file),
-      })),
+      gitStatus: this.files
+        .filter((file) => file.status !== 'modified')
+        .map((file) => ({ path: file.path, status: this.gitStatus(file) })),
       search: false,
       fileTreeSearchMode: 'hide-non-matches',
       initialSearchQuery: this.fileListFilter || null,
@@ -267,8 +266,10 @@ export class FileListMethods {
           this.commentManager.getCommentsForFile(file.path).length +
           this.reviewNoteManager.getNotesForFile(file.path).length;
         const commentText = comments > 0 ? ` ● ${comments}` : '';
+        const statusText =
+          file.status === 'modified' ? '' : ` ${file.status[0]?.toUpperCase() ?? '?'}`;
         return {
-          text: `+${added} -${deleted} ${file.status[0]?.toUpperCase() ?? '?'}${commentText}`,
+          text: `+${added} -${deleted}${statusText}${commentText}`,
           title: `${file.path}: +${added} -${deleted}${comments > 0 ? `, ${comments} comments` : ''}`,
         };
       },

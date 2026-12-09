@@ -673,13 +673,15 @@ export class StackedViewMethods {
     if (deletions > 0) {
       meta.appendChild(el('span', { className: 'delta-del', text: `-${deletions}` }));
     }
-    meta.appendChild(
-      el('span', {
-        className: `stacked-file-status status-${file.status}`,
-        text: file.status[0]?.toUpperCase() ?? '?',
-        attrs: { title: file.status },
-      }),
-    );
+    if (file.status !== 'modified') {
+      meta.appendChild(
+        el('span', {
+          className: `stacked-file-status status-${file.status}`,
+          text: file.status[0]?.toUpperCase() ?? '?',
+          attrs: { title: file.status },
+        }),
+      );
+    }
     return meta;
   }
 
