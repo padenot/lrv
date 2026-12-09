@@ -296,16 +296,6 @@ body {
   gap: 4px;
 }
 
-.settings-btn {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  padding: 6px 10px;
-}
-
-.settings-btn:hover {
-  background: var(--border-color);
-}
-
 .agent-badge {
   display: inline-flex;
   align-items: center;
@@ -349,12 +339,6 @@ body {
   transition: background 0.15s ease;
 }
 
-/* Keep Settings button neutral (not primary) in header */
-.header .settings-btn {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-}
-
 .header button:hover,
 #publish-commit:hover {
   opacity: 0.8;
@@ -367,15 +351,20 @@ body {
 }
 
 #toggle-view,
-#toggle-stacked {
+#toggle-stacked,
+#help-btn,
+#settings-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 5px;
+  width: 30px;
+  height: 30px;
 }
 
 #toggle-view svg,
-#toggle-stacked svg {
+#toggle-stacked svg,
+#settings-btn svg {
   width: 20px;
   height: 20px;
   fill: none;
@@ -1619,19 +1608,6 @@ body {
 .settings-form optgroup {
   color: var(--text-secondary);
 }
-.help-btn {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  padding: 6px 10px;
-}
-
-/* Ensure header overrides apply equally to help + settings (not accent) */
-.header .help-btn,
-.header .settings-btn {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-}
-
 .settings-form option {
   color: var(--text-primary);
 }
