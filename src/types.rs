@@ -145,6 +145,9 @@ pub struct ReviewNote {
     /// replied to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<String>,
+    /// Phabricator's done state for this inline comment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub done: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub summary: bool,
     pub file: String,
@@ -236,6 +239,7 @@ impl ReviewNote {
             summary: false,
             discussion_id: None,
             reply_to: None,
+            done: false,
             read_only: true,
         }
     }
@@ -456,6 +460,7 @@ mod tests {
             summary: false,
             discussion_id: None,
             reply_to: None,
+            done: false,
             read_only: false,
         }
     }

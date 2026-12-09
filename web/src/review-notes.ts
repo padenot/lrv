@@ -10,6 +10,7 @@ export type ReviewNote = {
   id?: string;
   discussion_id?: string;
   reply_to?: string;
+  done?: boolean;
   summary?: boolean;
   file: string;
   line: CommentLine;

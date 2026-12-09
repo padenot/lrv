@@ -75,6 +75,7 @@ export class MonacoApp {
   declare buildCommitMessageCard: AppContext['buildCommitMessageCard'];
   publishedCommentKeys = new Set<string>();
   publishedNoteIds = new Set<string>();
+  doneThreadExpansion = new Map<string, boolean>();
   publishedRevisionIds = new Set<string>();
   publishStates = new Map<string, PublishState>();
   phabStatus: Promise<PhabStatus> | null = null;

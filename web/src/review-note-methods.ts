@@ -27,10 +27,13 @@ type InlineThread = {
 
 /** Space between the notes of a thread; matches `.review-note-thread` in app.css. */
 const REVIEW_NOTE_THREAD_GAP_PX = 6;
+/** Includes the summary's height and the vertical margins in app.css. */
+const DONE_THREAD_SUMMARY_PX = 32;
 
 export class ReviewNoteMethods {
   declare context: AppContext['context'];
   declare publishedNoteIds: Set<string>;
+  declare doneThreadExpansion: Map<string, boolean>;
   declare editor: AppContext['editor'];
   declare files: AppContext['files'];
   declare currentFileIndex: number;
@@ -67,13 +70,21 @@ export class ReviewNoteMethods {
       ...this.reviewNoteManager.getThreadsForFile(file.path).map((thread) => {
         const root = thread[0]!;
         const node = this.buildReviewNoteThreadNode(thread);
-        const boxes = thread.length === 1 ? [node] : Array.from(node.children);
+        const details = node instanceof HTMLDetailsElement ? node : null;
+        const boxes = details
+          ? Array.from(details.lastElementChild!.children)
+          : thread.length === 1
+            ? [node]
+            : Array.from(node.children);
         return {
           file: root.file,
           line: root.line,
           side: root.side,
-          height: () =>
-            thread.reduce(
+          height: () => {
+            if (details && !details.open) {
+              return DONE_THREAD_SUMMARY_PX;
+            }
+            return thread.reduce(
               (total, note, idx) =>
                 total +
                 this.reviewNoteHeightPx(acceptedBody(note)) +
@@ -81,8 +92,10 @@ export class ReviewNoteMethods {
                 (boxes[idx]?.querySelector('.review-note-original:not([hidden])')
                   ? this.reviewNoteHeightPx(note.body)
                   : 0),
-              REVIEW_NOTE_THREAD_GAP_PX * (thread.length - 1),
-            ),
+              REVIEW_NOTE_THREAD_GAP_PX * (thread.length - 1) +
+                (details ? DONE_THREAD_SUMMARY_PX + REVIEW_NOTE_THREAD_GAP_PX : 0),
+            );
+          },
           hover: thread.map(acceptedBody).join('\n\n---\n\n'),
           node,
         };
@@ -212,8 +225,9 @@ export class ReviewNoteMethods {
 
   /** A host thread's notes in one box, each keeping its own actions. */
   buildReviewNoteThreadNode(thread: ReviewNote[]) {
-    if (thread.length === 1) {
-      return this.buildReviewNoteNode(thread[0]!);
+    const root = thread[0]!;
+    if (thread.length === 1 && !root.done) {
+      return this.buildReviewNoteNode(root);
     }
     const box = el('div', { className: 'review-note-thread' });
     for (const note of thread) {
@@ -221,7 +235,27 @@ export class ReviewNoteMethods {
       node.addEventListener('note-layout', () => box.dispatchEvent(new Event('note-layout')));
       box.appendChild(node);
     }
-    return box;
+    if (!root.done) {
+      return box;
+    }
+
+    const replies = thread.length - 1;
+    const summary = el('summary', {
+      text: replies ? `Done · ${replies} ${replies === 1 ? 'reply' : 'replies'}` : 'Done',
+    });
+    const details = el('details', { className: 'review-note-done' }, [summary, box]);
+    details.open = (root.id ? this.doneThreadExpansion.get(root.id) : undefined) ?? true;
+    summary.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      details.open = !details.open;
+      if (root.id) {
+        this.doneThreadExpansion.set(root.id, details.open);
+      }
+      details.dispatchEvent(new Event('note-layout'));
+    });
+    box.addEventListener('note-layout', () => details.dispatchEvent(new Event('note-layout')));
+    return details;
   }
 
   buildReviewNoteNode(note: ReviewNote) {
