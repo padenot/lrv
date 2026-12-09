@@ -290,6 +290,12 @@ body {
   position: relative;
 }
 
+.header-utility-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .settings-btn {
   background: var(--bg-elevated);
   color: var(--text-primary);
