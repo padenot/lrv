@@ -375,6 +375,11 @@ body {
   stroke-linejoin: round;
 }
 
+#settings-btn svg {
+  fill: currentColor;
+  stroke: none;
+}
+
 /* Smooth, short transitions for theme changes (no heavy animations) */
 @media (prefers-reduced-motion: no-preference) {
   body,
