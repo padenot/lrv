@@ -1407,7 +1407,6 @@ test.describe('Review Workflow E2E', () => {
       timeout: 5000,
     });
     const expand = lastFile.locator('[data-expand-button]:not([data-expand-all-button])').first();
-    await expand.hover();
     const remaining = await expand.locator('..').locator('[data-unmodified-lines]').textContent();
     const count = Math.min(30, Number(remaining!.match(/\d+/)![0]));
     await expect(expand).toHaveAttribute(

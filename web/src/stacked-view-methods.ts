@@ -48,23 +48,14 @@ type StackedDraft = {
 
 const STACKED_EXPANSION_LINES = 30;
 
-// The diff renderer creates and recycles controls inside shadow roots. Set the
-// tooltip on hover so it always reflects the currently collapsed range.
-export function setupExpandTooltips() {
-  document.addEventListener('pointerover', (event) => {
-    const button = event
-      .composedPath()
-      .find(
-        (node): node is HTMLElement =>
-          node instanceof HTMLElement && node.hasAttribute('data-expand-button'),
-      );
-    const wrapper = button?.closest('[data-separator-wrapper]');
-    if (!button || !wrapper) {
-      return;
-    }
-    const countText = wrapper.querySelector('[data-unmodified-lines]')?.textContent ?? '';
+// Update recycled controls after every render, before Firefox starts its hover timer.
+function updateExpandTooltips(container: HTMLElement) {
+  container.shadowRoot?.querySelectorAll<HTMLElement>('[data-expand-button]').forEach((button) => {
+    const wrapper = button.closest('[data-separator-wrapper]');
+    const countText = wrapper?.querySelector('[data-unmodified-lines]')?.textContent ?? '';
     const count = Number(countText.match(/\d+/)?.[0]);
     if (!Number.isFinite(count) || count < 1) {
+      button.removeAttribute('title');
       return;
     }
     const lines = button.hasAttribute('data-expand-all-button')
@@ -462,12 +453,13 @@ export class StackedViewMethods {
         this.renderStackedAnnotation(annotation as DiffLineAnnotation<StackedAnnotation>),
       // Expanding unmodified lines needs the full file contents, so load
       // them for every file the virtualizer renders.
-      onPostRender: (_node, instance, phase, context) => {
+      onPostRender: (node, instance, phase, context) => {
         const path = this.pathFromCodeViewContext(context);
         if (phase === 'unmount') {
           this.stackedInstances.delete(path);
           return;
         }
+        updateExpandTooltips(node);
         if (!('revealLine' in instance)) {
           return;
         }
