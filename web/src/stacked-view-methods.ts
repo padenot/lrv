@@ -46,6 +46,34 @@ type StackedDraft = {
   textarea?: HTMLTextAreaElement;
 };
 
+const STACKED_EXPANSION_LINES = 30;
+
+// The diff renderer creates and recycles controls inside shadow roots. Set the
+// tooltip on hover so it always reflects the currently collapsed range.
+export function setupExpandTooltips() {
+  document.addEventListener('pointerover', (event) => {
+    const button = event
+      .composedPath()
+      .find(
+        (node): node is HTMLElement =>
+          node instanceof HTMLElement && node.hasAttribute('data-expand-button'),
+      );
+    const wrapper = button?.closest('[data-separator-wrapper]');
+    if (!button || !wrapper) {
+      return;
+    }
+    const countText = wrapper.querySelector('[data-unmodified-lines]')?.textContent ?? '';
+    const count = Number(countText.match(/\d+/)?.[0]);
+    if (!Number.isFinite(count) || count < 1) {
+      return;
+    }
+    const lines = button.hasAttribute('data-expand-all-button')
+      ? count
+      : Math.min(count, STACKED_EXPANSION_LINES);
+    button.title = `Expand ${lines} ${lines === 1 ? 'line' : 'lines'}`;
+  });
+}
+
 const DIFFS_THEME = { dark: 'pierre-dark', light: 'pierre-light' } as const;
 
 function themeTypeFor(themeName: string): 'light' | 'dark' {
@@ -421,7 +449,7 @@ export class StackedViewMethods {
       lineHoverHighlight: 'both',
       hunkSeparators: 'line-info-basic',
       collapsedContextThreshold: 1,
-      expansionLineCount: 30,
+      expansionLineCount: STACKED_EXPANSION_LINES,
       stickyHeaders: true,
       enableLineSelection: true,
       renderHeaderMetadata: (fileDiff) => this.buildHeaderMetadata(this.fileForPath(fileDiff.name)),
