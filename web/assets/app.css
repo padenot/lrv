@@ -2428,6 +2428,8 @@ body:not(.agent-attached) .discuss-hint {
 }
 
 #commit-bar-title {
+  flex: 1;
+  min-width: 0;
   color: var(--text-primary);
   font-weight: 500;
   overflow: hidden;
@@ -2491,6 +2493,10 @@ button#commit-bar-title:hover {
   flex: none;
 }
 
+.commit-bar-nav {
+  gap: 2px;
+}
+
 .commit-bar-position {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
@@ -2502,7 +2508,7 @@ button#commit-bar-title:hover {
   color: var(--text-primary);
   border: none;
   border-radius: 0;
-  padding: 4px 10px;
+  padding: 4px 6px;
   font-size: 12px;
   line-height: 1.2;
   cursor: pointer;
