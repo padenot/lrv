@@ -970,6 +970,8 @@ body {
   flex-direction: column;
   gap: 8px;
   margin: 4px 12px 6px 46px;
+  width: min(80ch, calc(100% - 58px));
+  box-sizing: border-box;
   padding: 8px 10px;
   border-left: 2px solid var(--accent-color);
   background: color-mix(in srgb, var(--bg-secondary) 92%, var(--text-primary));
@@ -997,6 +999,10 @@ body {
   width: min(calc(80ch - 2px), 100%);
   min-width: 0;
   box-sizing: border-box;
+}
+
+.commit-message-comment-form {
+  width: 100%;
 }
 
 .stacked-comment-box {
