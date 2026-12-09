@@ -290,6 +290,13 @@ body {
   position: relative;
 }
 
+.header-actions > button,
+.header-utility-actions > button,
+.connect-agent-split > button {
+  box-sizing: border-box;
+  height: 30px;
+}
+
 .header-utility-actions {
   display: flex;
   align-items: center;
@@ -364,7 +371,8 @@ body {
 
 #toggle-view svg,
 #toggle-stacked svg,
-#settings-btn svg {
+#settings-btn svg,
+#help-btn svg {
   width: 20px;
   height: 20px;
   fill: none;
