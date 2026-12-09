@@ -47,10 +47,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Fetch tag annotation
-        shell: bash
-        run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
-
       - name: Derive version
         id: version
         shell: bash
@@ -119,14 +115,14 @@ jobs:
             prerelease=(--prerelease)
           fi
 
-          git for-each-ref --format="%(contents)" "refs/tags/${GITHUB_REF_NAME}" > release-notes.md
-
           if ! gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+            git for-each-ref --format='%(contents)' "refs/tags/${GITHUB_REF_NAME}" > release-notes.md
             gh release create "${GITHUB_REF_NAME}" \
               --title "${GITHUB_REF_NAME}" \
               --verify-tag \
               --notes-file release-notes.md \
-              "${prerelease[@]}" || true
+              "${prerelease[@]}" || gh release view "${GITHUB_REF_NAME}" >/dev/null
           fi
 
           gh release upload "${GITHUB_REF_NAME}" "${ASSET}" --clobber

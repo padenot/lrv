@@ -266,10 +266,13 @@ See [LICENSE-APACHE](LICENSE-APACHE) and [LICENSE-MIT](LICENSE-MIT).
 
 ## Releasing
 
-Pushing a `vVERSION` tag publishes the crate to crates.io and builds GitHub
-release binaries. The tag must match the version in `Cargo.toml`. Maintainers
-can use `just release VERSION` (or `major`, `minor`, or `patch`) to bump the
-version and push the tag. Crates.io trusted publishing requires a trusted
+Pushing a `vVERSION` tag publishes the crate to crates.io and creates a GitHub
+release with binaries and the notes from the tag annotation. The tag must match
+the version in `Cargo.toml`. Run `just release patch` (or use `minor`, `major`, or
+an explicit version) to list non-merge commit subjects since the previous tag,
+including direct commits. Pass a Markdown file outside the working tree with
+`just release patch /path/to/highlights.md` to put a summary above the
+collapsible commit list. Crates.io trusted publishing requires a trusted
 publisher for `padenot/lrv`, workflow `publish-crates.yml`, and the GitHub
 Actions environment `crates-io`. No local crates.io token is needed.
 

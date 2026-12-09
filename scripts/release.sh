@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ $# -ne 1 ]; then
-  echo "Usage: $0 <major|minor|patch|version>"
-  echo "Example: $0 patch"
+if (( $# < 1 || $# > 2 )); then
+  echo "Usage: $0 <major|minor|patch|version> [highlights.md]"
+  exit 1
+fi
+
+highlights_file=${2:-}
+if [[ -n "$highlights_file" && ( ! -f "$highlights_file" || ! -r "$highlights_file" || ! -s "$highlights_file" ) ]]; then
+  echo "Expected a readable, nonempty release highlights file: $highlights_file" >&2
   exit 1
 fi
 
@@ -66,28 +71,35 @@ if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
   exit 1
 fi
 
-# Generate release notes before changing the tree, so failure leaves it untouched.
 previous_tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || true)
-notes_file=$(mktemp)
-trap 'rm -f "$notes_file" "${tmp_cargo_toml:-}"' EXIT
-if [[ -n "$previous_tag" ]]; then
-  changes=$(git log --format='%h %s%n%b' --stat --patch "$previous_tag"..HEAD)
-else
-  changes=$(git log --format='%h %s%n%b' --stat --patch HEAD)
-fi
-if [[ -z "$changes" ]]; then
+if [[ -n "$previous_tag" && "$(git rev-parse "refs/tags/$previous_tag^{commit}")" == "$(git rev-parse HEAD)" ]]; then
   echo "No changes since the previous release." >&2
   exit 1
 fi
-if ! command -v codex >/dev/null; then
-  echo "Codex CLI is required to generate release notes." >&2
-  exit 1
-fi
-printf '%s\n\n%s\n' "Write concise Markdown release notes for v$VERSION based on these commits. Describe user-facing changes, group related changes, omit routine maintenance and do not invent details. Output only the release notes." "$changes" | codex exec --skip-git-repo-check -o "$notes_file" -
-if [[ ! -s "$notes_file" ]]; then
-  echo "Release note generation returned no output." >&2
-  exit 1
-fi
+
+notes_file=$(mktemp)
+trap 'rm -f "$notes_file" "${tmp_cargo_toml:-}"' EXIT
+{
+  if [[ -n "$highlights_file" ]]; then
+    cat -- "$highlights_file"
+    printf '\n\n<details>\n<summary>Commits in this release</summary>\n\n'
+  else
+    printf '## Changes\n\n'
+  fi
+
+  range=HEAD
+  if [[ -n "$previous_tag" ]]; then
+    range="refs/tags/$previous_tag..HEAD"
+  fi
+  git log --no-merges --format='- %s (%h)' "$range" --
+
+  if [[ -n "$highlights_file" ]]; then
+    printf '\n</details>\n'
+  fi
+  if [[ -n "$previous_tag" ]]; then
+    printf '\n[Full changelog](https://github.com/padenot/lrv/compare/%s...v%s)\n' "$previous_tag" "$VERSION"
+  fi
+} > "$notes_file"
 
 echo "Releasing v$VERSION"
 
@@ -103,7 +115,7 @@ just ci-e2e
 cargo build --locked --release
 
 git commit -am "Bump version to $VERSION"
-git tag -a "v$VERSION" -F "$notes_file"
+git tag -a "v$VERSION" --cleanup=verbatim -F "$notes_file"
 git push origin main
 git push origin "v$VERSION"
 

@@ -139,9 +139,10 @@ minor:
 major:
     just release major
 
-# Bump major/minor/patch, or release an explicit version.
-release version:
-    bash scripts/release.sh "{{version}}"
+# Bump major/minor/patch, or release an explicit version with optional highlights.
+[positional-arguments]
+release version highlights="":
+    bash scripts/release.sh "$@"
 
 clean:
     cargo clean
