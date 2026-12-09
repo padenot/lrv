@@ -342,10 +342,28 @@
               aria-label="Filter files"
             />
             <div class="file-list-toolbar-actions">
-              <button id="collapse-all-dirs" class="btn-secondary" type="button">
-                Collapse All
+              <button
+                id="collapse-all-dirs"
+                class="btn-secondary"
+                type="button"
+                title="Collapse all folders"
+                aria-label="Collapse all folders"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 8l3 3 3-3M5 16l3-3 3 3M14 9h6M14 15h6" />
+                </svg>
               </button>
-              <button id="expand-all-dirs" class="btn-secondary" type="button">Expand All</button>
+              <button
+                id="expand-all-dirs"
+                class="btn-secondary"
+                type="button"
+                title="Expand all folders"
+                aria-label="Expand all folders"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 10l3-3 3 3M5 14l3 3 3-3M14 9h6M14 15h6" />
+                </svg>
+              </button>
             </div>
           </div>
           <div class="file-list-summary" id="file-list-summary"></div>
