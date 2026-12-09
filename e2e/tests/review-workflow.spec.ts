@@ -1406,6 +1406,22 @@ test.describe('Review Workflow E2E', () => {
     await expect(lastFile.locator('[data-expand-button]').first()).toBeAttached({
       timeout: 5000,
     });
+    const expand = lastFile.locator('[data-expand-button]:not([data-expand-all-button])').first();
+    await expand.hover();
+    const remaining = await expand.locator('..').locator('[data-unmodified-lines]').textContent();
+    const count = Math.min(30, Number(remaining!.match(/\d+/)![0]));
+    await expect(expand).toHaveAttribute(
+      'title',
+      `Expand ${count} ${count === 1 ? 'line' : 'lines'}`,
+    );
+    const expandAll = lastFile.locator('[data-expand-all-button]').first();
+    if (await expandAll.isVisible()) {
+      await expandAll.hover();
+      await expect(expandAll).toHaveAttribute(
+        'title',
+        `Expand ${Number(remaining!.match(/\d+/)![0])} lines`,
+      );
+    }
   });
 
   test('stacked search finds added and removed text in an off-screen file', async ({ page }) => {

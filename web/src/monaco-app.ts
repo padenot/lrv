@@ -31,7 +31,7 @@ import { ReviewNoteMethods } from './review-note-methods';
 import { PublishDialogMethods } from './publish-dialog-methods';
 import { DialogMethods } from './dialog-methods';
 import { SeriesMethods } from './series-methods';
-import { StackedViewMethods } from './stacked-view-methods';
+import { StackedViewMethods, setupExpandTooltips } from './stacked-view-methods';
 import type {
   AgentState,
   PhabStatus,
@@ -676,6 +676,7 @@ export class MonacoApp {
   }
 
   setupUI() {
+    setupExpandTooltips();
     // File list clicks
     $('#file-list')?.addEventListener('click', (e) => {
       const li = (e.target as Element | null)?.closest('li');
