@@ -1836,8 +1836,10 @@ body {
   gap: 10px;
 }
 
-.checkbox-wrapper span {
+.settings-field .checkbox-wrapper label {
   color: var(--text-secondary);
+  margin: 0;
+  cursor: pointer;
 }
 
 /* Make the Monaco diff hidden-lines expand strips visible as clickable buttons */
