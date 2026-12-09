@@ -283,7 +283,7 @@ body {
 
 .header-actions {
   display: flex;
-  gap: 12px;
+  gap: 4px;
   align-items: center;
   flex-shrink: 0;
   /* Containing block for the ephemeral status overlays below. */
@@ -291,16 +291,9 @@ body {
 }
 
 .header-actions > button,
-.header-utility-actions > button,
 .connect-agent-split > button {
   box-sizing: border-box;
   height: 30px;
-}
-
-.header-utility-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .agent-badge {
@@ -2199,7 +2192,7 @@ body:not(.agent-attached) .discuss-hint {
 .connect-agent-split {
   position: relative;
   display: flex;
-  gap: 1px;
+  gap: 4px;
 }
 .connect-agent-split[hidden],
 #connect-agent-popover[hidden] {

@@ -1561,6 +1561,32 @@ test.describe('Review Workflow E2E', () => {
     expect(recovered.map((c) => c.body)).toEqual(['Recoverable from sqlite']);
   });
 
+  test('header controls have equal spacing and height', async ({ page }) => {
+    await openApp(page);
+    const boxes = await page.evaluate(() => {
+      const ids = [
+        'help-btn',
+        'settings-btn',
+        'toggle-view',
+        'toggle-stacked',
+        'connect-agent',
+        'connect-agent-options',
+        'submit-lgtm',
+        'submit-review',
+      ];
+      return ids
+        .map((id) => document.getElementById(id)!.getBoundingClientRect())
+        .map((r) => ({ left: r.left, right: r.right, top: r.top, height: r.height }));
+    });
+    for (const [index, box] of boxes.entries()) {
+      expect(box.height).toBe(30);
+      expect(box.top).toBe(boxes[0]!.top);
+      if (index > 0) {
+        expect(box.left - boxes[index - 1]!.right).toBeCloseTo(4, 1);
+      }
+    }
+  });
+
   test('should open and save settings', async ({ page }) => {
     await openApp(page);
 
