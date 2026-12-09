@@ -703,7 +703,12 @@ export class MonacoApp {
     // Stats
     const statsEl = $('#stats');
     if (statsEl) {
-      statsEl.textContent = `${this.stats.files_changed} files, +${this.stats.additions} -${this.stats.deletions}`;
+      statsEl.replaceChildren(
+        document.createTextNode(`${this.stats.files_changed} files, `),
+        el('span', { className: 'delta-add', text: `+${this.stats.additions}` }),
+        document.createTextNode(' '),
+        el('span', { className: 'delta-del', text: `-${this.stats.deletions}` }),
+      );
     }
 
     // Show banner for public mode
