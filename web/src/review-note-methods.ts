@@ -244,7 +244,8 @@ export class ReviewNoteMethods {
       text: replies ? `Done · ${replies} ${replies === 1 ? 'reply' : 'replies'}` : 'Done',
     });
     const details = el('details', { className: 'review-note-done' }, [summary, box]);
-    details.open = (root.id ? this.doneThreadExpansion.get(root.id) : undefined) ?? true;
+    const expanded = root.id ? this.doneThreadExpansion.get(root.id) : undefined;
+    details.open = expanded ?? this.context.expand_done_threads ?? false;
     summary.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();

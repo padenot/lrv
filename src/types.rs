@@ -295,6 +295,8 @@ pub struct ProjectContext {
     pub comment_store_error: Option<String>,
     #[serde(default)]
     pub phabricator_available: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub expand_done_threads: bool,
     /// Each commit's Phabricator revision id ("D123"), resolved locally so the UI
     /// doesn't wait for Conduit validation to show it.
     #[serde(default)]

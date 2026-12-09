@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
 import * as fs from 'fs';
+import { createServer } from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import { isolateConfig } from '../test-config';
-import { startLrv, type LrvServer } from '../lrv-server';
+import { lrvEnv, startLrv, type LrvServer } from '../lrv-server';
 
 for (const stacked of [false, true]) {
   test(`host threads render together in ${stacked ? 'stacked' : 'Monaco'} view`, async ({
@@ -77,6 +78,109 @@ for (const stacked of [false, true]) {
       expect(comments).toMatchObject([{ body: 'Thread reply', in_reply_to: { id: 'answer' } }]);
     } finally {
       await server?.stop();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const expandDone of [false, true]) {
+  test(`Phabricator done threads start ${expandDone ? 'expanded with --phab-include-done' : 'collapsed by default'} and keep their replies`, async ({
+    page,
+  }) => {
+    page.setDefaultTimeout(5000);
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lrv-phab-done-'));
+    const inline = (id: number, body: string, isDone: boolean, replyToCommentPHID?: string) => ({
+      type: 'inline',
+      dateCreated: id,
+      fields: { path: 'a.txt', line: 1, isNewFile: true, isDone, replyToCommentPHID },
+      comments: [{ id, phid: `PHID-XCMT-${id}`, content: { raw: body } }],
+    });
+    const results: Record<string, unknown> = {
+      'user.whoami': { phid: 'PHID-USER-reviewer', userName: 'reviewer' },
+      'differential.revision.search': {
+        data: [{ id: 123, fields: { diffPHID: 'PHID-DIFF-1', authorPHID: 'PHID-USER-author' } }],
+      },
+      'differential.diff.search': { data: [{ id: 1, phid: 'PHID-DIFF-1' }] },
+      'differential.querydiffs': {
+        '1': {
+          changes: [{ currentPath: 'a.txt', type: '2', hunks: [{ corpus: '-old\n+new\n' }] }],
+        },
+      },
+      'transaction.search': {
+        data: [
+          inline(3, 'Author reply', false, 'PHID-XCMT-1'),
+          inline(2, 'Open inline', false),
+          inline(1, 'Done parent', true),
+        ],
+      },
+    };
+    const conduit = createServer((request, response) => {
+      const method = request.url?.split('/').pop() ?? '';
+      request.resume();
+      request.on('end', () => {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify({ result: results[method] ?? {} }));
+      });
+    });
+    let server: LrvServer | undefined;
+    try {
+      await new Promise<void>((resolve) => conduit.listen(0, '127.0.0.1', resolve));
+      const address = conduit.address();
+      if (!address || typeof address === 'string') {
+        throw new Error('No mock server address');
+      }
+      fs.writeFileSync(path.join(root, 'a.txt'), 'new\n');
+      fs.writeFileSync(
+        path.join(root, 'review.diff'),
+        'diff --git a/a.txt b/a.txt\nindex 3367afdbbf..3e757656cf 100644\n--- a/a.txt\n+++ b/a.txt\n' +
+          '@@ -1 +1 @@\n-old\n+new\n',
+      );
+      const args = ['--file', 'review.diff', '--phab-revision', 'D123'];
+      if (expandDone) {
+        args.push('--phab-include-done');
+      }
+      server = await startLrv(args, {
+        cwd: root,
+        env: lrvEnv(root, {
+          PHABRICATOR_BASE_URL: `http://127.0.0.1:${address.port}`,
+          PHABRICATOR_API_KEY: 'test-token',
+        }),
+      });
+      await isolateConfig(page);
+      await page.goto(server.url);
+
+      const monaco = page.locator('.monaco-diff-editor');
+      const stacked = page.locator('#stacked-container');
+      for (const view of [monaco, stacked]) {
+        const done = view.locator('details.review-note-done');
+        const summary = done.locator('summary');
+        const parent = done.getByText('Done parent');
+        const reply = done.getByText('Author reply');
+        await expect(summary).toHaveText('Done · 1 reply');
+        await expect(view.getByText('Open inline')).toBeVisible();
+        if (expandDone) {
+          await expect(reply).toBeVisible();
+          await summary.click();
+        }
+        await expect(parent).toBeHidden();
+        await expect(reply).toBeHidden();
+        await summary.click();
+        await expect(parent).toBeVisible();
+        await expect(reply).toBeVisible();
+        if (!expandDone) {
+          await summary.click();
+          await expect(reply).toBeHidden();
+        }
+        if (view === monaco) {
+          await page.evaluate(() => window.__APP!.showStackedView());
+        }
+      }
+    } finally {
+      await server?.stop();
+      await new Promise<void>((resolve) => {
+        conduit.close(() => resolve());
+        conduit.closeAllConnections();
+      });
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

@@ -95,6 +95,7 @@ export type AppContextData = {
   claude_skill_installed?: boolean;
   comment_store_error?: string | null;
   phabricator_available?: boolean;
+  expand_done_threads?: boolean;
   phabricator_revisions?: (string | null)[];
   own_revisions?: (boolean | null)[];
 };

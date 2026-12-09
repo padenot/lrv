@@ -46,6 +46,7 @@ fn make_state_with_root(root: &str) -> lrv::server::AppState {
         comment_store_error: None,
         phabricator_available: false,
         phabricator_revisions: Vec::new(),
+        expand_done_threads: false,
         own_revisions: Vec::new(),
     };
     let (shutdown_tx, _rx) = mpsc::channel::<()>(1);
