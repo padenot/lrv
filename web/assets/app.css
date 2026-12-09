@@ -166,7 +166,7 @@ body {
 
 .header {
   background: var(--bg-secondary);
-  padding: 8px 16px;
+  padding: 4px 16px;
   border-bottom: 1px solid var(--border-color);
   display: flex;
   justify-content: space-between;
@@ -2411,13 +2411,19 @@ body:not(.agent-attached) .discuss-hint {
   text-align: center;
 }
 
+#request-review,
+#publish-commit {
+  box-sizing: border-box;
+  height: 30px;
+}
+
 #commit-bar {
   position: relative;
   flex: none;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 16px 6px 6px;
+  padding: 4px 16px 4px 6px;
   border-bottom: 1px solid var(--border-color);
   background: var(--bg-secondary);
   font-size: 12px;

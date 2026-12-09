@@ -335,6 +335,13 @@ test.describe('Series mode E2E', () => {
     await page.locator('.series-waiting-jump').click();
     await expect(page.locator('#publish-commit')).toHaveText('Publish');
     await expect(page.locator('#publish-commit')).toHaveAccessibleName('Publish D123');
+    const heights = await page.evaluate(() =>
+      ['.header', '#commit-bar', '#submit-review', '#publish-commit'].map(
+        (selector) => document.querySelector(selector)!.getBoundingClientRect().height,
+      ),
+    );
+    expect(heights[0]).toBe(heights[1]);
+    expect(heights[2]).toBe(heights[3]);
     await expect(page.locator('#commit-revision')).toContainText(
       'D123 · Needs Review · waiting on your review',
     );
