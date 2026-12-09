@@ -439,7 +439,7 @@ export class StackedViewMethods {
       themeType: themeTypeFor(this.config.color_scheme),
       lineHoverHighlight: 'both',
       hunkSeparators: 'line-info-basic',
-      itemMetrics: { hunkSeparatorHeight: 24 },
+      itemMetrics: { hunkSeparatorHeight: 24, diffHeaderHeight: 36 },
       collapsedContextThreshold: 1,
       expansionLineCount: STACKED_EXPANSION_LINES,
       stickyHeaders: true,
@@ -1175,7 +1175,8 @@ export class StackedViewMethods {
         --diffs-bg-selection-override: var(--accent-color);
         --diffs-bg-selection-number-override: var(--accent-color);
       }
-      [data-diffs-header] {
+      [data-diffs-header="default"] {
+        min-height: calc(1lh + (var(--diffs-gap-block, var(--diffs-gap-fallback)) * 2));
         box-shadow: inset 0 -1px var(--border-color), 0 2px 4px color-mix(in srgb, var(--text-primary) 12%, transparent);
       }
       [data-separator="line-info-basic"] { height: 24px; }
