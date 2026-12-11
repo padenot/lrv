@@ -6,7 +6,6 @@ pub mod github;
 pub mod launch;
 pub mod netutil;
 pub mod output;
-pub mod phab_mcp;
 pub mod phabricator;
 pub mod repository;
 pub mod review_context;

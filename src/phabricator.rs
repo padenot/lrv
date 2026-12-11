@@ -238,13 +238,6 @@ impl PhabricatorClient {
         })
     }
 
-    pub fn with_base_url(&self, base_url: String) -> Self {
-        Self {
-            base_url: base_url.trim_end_matches('/').to_string(),
-            ..self.clone()
-        }
-    }
-
     pub async fn fetch_review_notes(&self, revision: &str) -> Result<Vec<ReviewNote>> {
         let revision_id = parse_revision_id(revision).context("Invalid Phabricator revision")?;
         let monogram = format!("D{revision_id}");
@@ -1037,13 +1030,16 @@ impl PhabricatorClient {
     }
 }
 
-/// The Phabricator API token: from the environment, else from `~/.arcrc` (shared with moz-phab
-/// and arc), where it is stored per host.
-pub fn phabricator_token(base_url: &str) -> Result<String> {
-    if let Ok(token) =
-        std::env::var("PHABRICATOR_API_KEY").or_else(|_| std::env::var("PHABRICATOR_TOKEN"))
-    {
-        return Ok(token);
+/// The Phabricator API token for `base_url`: from the environment when `base_url` is the
+/// configured host, else from `~/.arcrc` (shared with moz-phab and arc), where it is stored per
+/// host. Hosts can come from commit trailers, so the environment's token never goes elsewhere.
+pub fn phabricator_token(base_url: &str, configured_base_url: &str) -> Result<String> {
+    if normalize_base_url(base_url) == normalize_base_url(configured_base_url) {
+        if let Ok(token) =
+            std::env::var("PHABRICATOR_API_KEY").or_else(|_| std::env::var("PHABRICATOR_TOKEN"))
+        {
+            return Ok(token);
+        }
     }
     if let Some(token) =
         dirs::home_dir().and_then(|home| arcrc_token(&home.join(".arcrc"), base_url))
@@ -1055,20 +1051,19 @@ pub fn phabricator_token(base_url: &str) -> Result<String> {
     )
 }
 
+fn normalize_base_url(url: &str) -> &str {
+    url.trim_end_matches('/').trim_end_matches("/api")
+}
+
 fn arcrc_token(path: &std::path::Path, base_url: &str) -> Option<String> {
     let value: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
-    let normalize = |url: &str| {
-        url.trim_end_matches('/')
-            .trim_end_matches("/api")
-            .to_string()
-    };
-    let wanted = normalize(base_url);
+    let wanted = normalize_base_url(base_url);
     value
         .get("hosts")?
         .as_object()?
         .iter()
-        .find(|(host, _)| normalize(host) == wanted)
+        .find(|(host, _)| normalize_base_url(host) == wanted)
         .and_then(|(_, entry)| entry.get("token")?.as_str())
         .map(str::to_string)
 }
@@ -1137,6 +1132,8 @@ pub fn foreign_outdated(validation: &Validation) -> Vec<&RevisionStatusInfo> {
 
 pub struct Publisher {
     targets: Vec<Option<PhabTarget>>,
+    /// The host the environment's token belongs to.
+    configured_base_url: String,
     /// The blobs of each commit's files.
     blobs: Vec<DiffBlobs>,
     validation: tokio::sync::OnceCell<Validation>,
@@ -1148,7 +1145,7 @@ pub struct Publisher {
 impl Publisher {
     #[cfg(test)]
     pub(crate) fn published_for_test() -> Self {
-        let publisher = Self::new(Vec::new(), &[]);
+        let publisher = Self::new(Vec::new(), &[], "");
         publisher
             .validation
             .set(Validation {
@@ -1186,9 +1183,14 @@ impl Publisher {
         publisher
     }
 
-    pub fn new(targets: Vec<Option<PhabTarget>>, diffs: &[DiffResponse]) -> Self {
+    pub fn new(
+        targets: Vec<Option<PhabTarget>>,
+        diffs: &[DiffResponse],
+        configured_base_url: &str,
+    ) -> Self {
         Self {
             targets,
+            configured_base_url: configured_base_url.to_string(),
             blobs: diffs.iter().map(diff_blobs).collect(),
             validation: Default::default(),
             published: Default::default(),
@@ -1259,7 +1261,7 @@ impl Publisher {
                             .then(|| "Revision is on a different server".into()),
                     });
                 }
-                let client = phabricator_token(base)
+                let client = phabricator_token(base, &self.configured_base_url)
                     .and_then(|token| PhabricatorClient::new(base.clone(), token));
                 let client = match client {
                     Ok(client) => client,
@@ -1929,6 +1931,7 @@ mod tests {
                     })
                     .collect(),
                 &[parse_diff("").unwrap(), parse_diff("").unwrap()],
+                &base,
             );
             assert_eq!(publisher.own_revisions(), vec![None, None]);
             let validation = publisher.validate().await;
@@ -2320,6 +2323,28 @@ mod tests {
         let ids: Vec<_> = notes.iter().map(|note| note.id.as_deref()).collect();
         assert_eq!(ids, [Some("PHID-XCMT-1"), Some("7")]);
         assert!(notes.iter().all(|note| note.done));
+    }
+
+    #[test]
+    fn inline_side_comes_from_is_new_file() {
+        let client =
+            super::PhabricatorClient::new("http://phab.example".into(), "t".into()).unwrap();
+        let revision: super::RevisionData =
+            serde_json::from_value(serde_json::json!({"id": 1, "fields": {}})).unwrap();
+        let mut notes = Vec::new();
+        for is_new_file in [false, true] {
+            let transaction: super::TransactionData = serde_json::from_value(serde_json::json!({
+                "type": "inline",
+                "authorPHID": null,
+                "fields": {"path": "a.rs", "line": 3, "length": 1, "isNewFile": is_new_file},
+                "comments": [{"id": 7, "phid": null, "authorPHID": null,
+                              "content": {"raw": "text"}}]
+            }))
+            .unwrap();
+            client.append_inline_notes(&mut notes, &revision, &transaction, &HashMap::new());
+        }
+        let sides: Vec<_> = notes.iter().map(|note| note.side).collect();
+        assert_eq!(sides, [Side::Old, Side::New]);
     }
 
     #[test]

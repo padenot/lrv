@@ -1,8 +1,8 @@
 use anyhow::{Context, Result};
 use clap::{ArgAction, Parser};
 use lrv::{
-    agent, config, diff, discovery, github, launch, netutil, output, phab_mcp, phabricator,
-    repository, server, skill, store, types,
+    agent, config, diff, discovery, github, launch, netutil, output, phabricator, repository,
+    server, skill, store, types,
 };
 use moz_cli_version_check::VersionChecker;
 use std::collections::HashMap;
@@ -20,7 +20,6 @@ use lrv::phabricator::{PhabricatorClient, Publisher, RevisionStatusInfo};
 use lrv::server::{create_router, AppState};
 use lrv::types::{
     assign_note_ids, tag_single_commit_notes, DiffResponse, PrInfo, ProjectContext, ReviewNote,
-    Side,
 };
 
 fn get_project_context() -> ProjectContext {
@@ -207,10 +206,6 @@ struct Args {
     /// Load review notes from a JSON file and render them inline with the diff. Can be repeated.
     #[arg(long)]
     review_notes_file: Vec<String>,
-
-    /// Load Phabricator comments from the markdown output of mcp__moz__get_phabricator_revision
-    #[arg(long = "phab-mcp-comments")]
-    phab_mcp_comments: Option<String>,
 
     /// Load GitHub PR review comments from a JSON file (output of `gh api repos/OWNER/REPO/pulls/N/comments`)
     #[arg(long = "github-pr-comments")]
@@ -777,7 +772,6 @@ async fn shutdown_signal() -> i32 {
 async fn fetch_phab_notes(
     client: &PhabricatorClient,
     revisions: Vec<(usize, String)>,
-    diffs: &[DiffResponse],
 ) -> Vec<(usize, String, Result<Vec<ReviewNote>>)> {
     let semaphore = Arc::new(tokio::sync::Semaphore::new(4));
     let mut tasks = tokio::task::JoinSet::new();
@@ -802,9 +796,6 @@ async fn fetch_phab_notes(
         let (idx, revision, mut fetched) = result.expect("Phabricator fetch task panicked");
         if let Ok(notes) = &mut fetched {
             for note in notes.iter_mut() {
-                if note.file != "(commit)" {
-                    note.side = infer_review_note_side(note, diffs, Some(idx));
-                }
                 note.commit_idx = Some(idx);
             }
             eprintln!(
@@ -820,24 +811,16 @@ async fn fetch_phab_notes(
     results
 }
 
-async fn load_phabricator_notes(
-    revisions: &[String],
-    base_url: &str,
-    diffs: &[DiffResponse],
-) -> Result<Vec<ReviewNote>> {
+async fn load_phabricator_notes(revisions: &[String], base_url: &str) -> Result<Vec<ReviewNote>> {
     if revisions.is_empty() {
         return Ok(Vec::new());
     }
 
-    let token = phabricator::phabricator_token(base_url)?;
+    let token = phabricator::phabricator_token(base_url, base_url)?;
     let client = PhabricatorClient::new(base_url.to_string(), token)?;
     let mut notes = Vec::new();
-    for (_, _, fetched) in fetch_phab_notes(
-        &client,
-        revisions.iter().cloned().enumerate().collect(),
-        diffs,
-    )
-    .await
+    for (_, _, fetched) in
+        fetch_phab_notes(&client, revisions.iter().cloned().enumerate().collect()).await
     {
         notes.extend(fetched?);
     }
@@ -847,7 +830,10 @@ async fn load_phabricator_notes(
 
 /// Load the comments of the Phabricator revision(s) named by the commits' `Differential Revision:`
 /// trailers. `None` when no commit has one. Failures are warnings: the review must open regardless.
-async fn auto_fetch_phab(diffs: &[DiffResponse]) -> Option<Vec<ReviewNote>> {
+async fn auto_fetch_phab(
+    diffs: &[DiffResponse],
+    configured_base_url: &str,
+) -> Option<Vec<ReviewNote>> {
     let messages: Vec<Option<&str>> = diffs.iter().map(|d| d.commit_message.as_deref()).collect();
     let revisions: Vec<(usize, String, u32)> =
         phabricator::resolve_phab_targets(&[], "", &messages)
@@ -859,18 +845,6 @@ async fn auto_fetch_phab(diffs: &[DiffResponse]) -> Option<Vec<ReviewNote>> {
         return None;
     }
 
-    let client = (|| {
-        let base = &revisions[0].1;
-        let token = phabricator::phabricator_token(base)?;
-        PhabricatorClient::new(base.clone(), token)
-    })();
-    let client = match client {
-        Ok(client) => client,
-        Err(e) => {
-            eprintln!("warning: not loading Phabricator comments: {e:#}");
-            return Some(Vec::new());
-        }
-    };
     let mut hosts: Vec<(String, Vec<(usize, String)>)> = Vec::new();
     for (idx, base, id) in revisions {
         if let Some((_, revisions)) = hosts.iter_mut().find(|(host, _)| host == &base) {
@@ -881,7 +855,13 @@ async fn auto_fetch_phab(diffs: &[DiffResponse]) -> Option<Vec<ReviewNote>> {
     }
     let mut results = Vec::new();
     for (base, revisions) in hosts {
-        results.extend(fetch_phab_notes(&client.with_base_url(base), revisions, diffs).await);
+        // Each host gets its own token: ~/.arcrc is keyed by host.
+        let client = phabricator::phabricator_token(&base, configured_base_url)
+            .and_then(|token| PhabricatorClient::new(base.clone(), token));
+        match client {
+            Ok(client) => results.extend(fetch_phab_notes(&client, revisions).await),
+            Err(e) => eprintln!("warning: not loading Phabricator comments from {base}: {e:#}"),
+        }
     }
     results.sort_by_key(|(idx, _, _)| *idx);
     let mut notes = Vec::new();
@@ -974,29 +954,6 @@ async fn auto_fetch_github(
         }
     }
     Some((notes, pull_requests(detected, diffs.len())))
-}
-
-fn infer_review_note_side(
-    note: &ReviewNote,
-    diffs: &[DiffResponse],
-    commit_idx: Option<usize>,
-) -> Side {
-    let Some(diff) = diffs.get(commit_idx.unwrap_or(0)) else {
-        return note.side;
-    };
-    let Some(file) = diff.files.iter().find(|file| {
-        file.path == note.file || file.old_path.as_deref() == Some(note.file.as_str())
-    }) else {
-        return note.side;
-    };
-
-    if file.shows_line(&note.line, Side::New) {
-        return Side::New;
-    }
-    if file.shows_line(&note.line, Side::Old) {
-        return Side::Old;
-    }
-    note.side
 }
 
 fn failure_lines(failures: &[store::OpenFailure]) -> Vec<String> {
@@ -1320,7 +1277,7 @@ async fn main() -> Result<()> {
     let targets = phabricator::resolve_phab_targets(&named_revisions, &phab_base_url, &messages);
     let publisher = if targets.iter().any(Option::is_some) {
         project_context.phabricator_available = true;
-        let publisher = phabricator::Publisher::new(targets, &diffs);
+        let publisher = phabricator::Publisher::new(targets, &diffs, &phab_base_url);
         project_context.phabricator_revisions = publisher.local_revisions();
         Some(Arc::new(publisher))
     } else {
@@ -1328,7 +1285,6 @@ async fn main() -> Result<()> {
     };
     // Explicitly requested comments win; fetching on top of them would duplicate notes.
     let explicit_comments = !args.phab_revisions.is_empty()
-        || args.phab_mcp_comments.is_some()
         || args.github_pr_comments.is_some()
         || args.github_pr.is_some();
     let config_fetch = user_config.auto_fetch_comments && !explicit_comments;
@@ -1341,10 +1297,10 @@ async fn main() -> Result<()> {
         }
     };
     let fetch_notes = async {
-        let named = load_phabricator_notes(&named_revisions, &phab_base_url, &diffs);
+        let named = load_phabricator_notes(&named_revisions, &phab_base_url);
         let trailers = async {
             if named_revisions.len() < args.phab_revisions.len() || config_fetch {
-                auto_fetch_phab(&diffs).await
+                auto_fetch_phab(&diffs, &phab_base_url).await
             } else {
                 None
             }
@@ -1392,11 +1348,6 @@ async fn main() -> Result<()> {
             Some(notes) => review_notes.extend(notes.iter().cloned()),
             None => eprintln!("warning: no commit has a Differential Revision trailer"),
         }
-    }
-    if let Some(path) = &args.phab_mcp_comments {
-        let text = std::fs::read_to_string(path)
-            .with_context(|| format!("Failed to read Phabricator MCP comments file: {}", path))?;
-        review_notes.extend(phab_mcp::parse_phab_mcp_output(&text)?);
     }
     if let Some(path) = &args.github_pr_comments {
         review_notes.extend(github::load_github_notes(path, &diffs)?);

@@ -71,13 +71,8 @@ git diff main..HEAD | lrv --github-pr-comments /tmp/pr-comments.json
 # or with process substitution
 git diff main..HEAD | lrv --github-pr-comments <(gh api --paginate repos/OWNER/REPO/pulls/N/comments)
 
-# Phabricator — with API token (PHABRICATOR_API_KEY env var)
+# Phabricator (token from PHABRICATOR_API_KEY or ~/.arcrc)
 lrv --phab-revision D123456 ...
-
-# Phabricator — without token, using mcp__moz__get_phabricator_revision
-# 1. Call the MCP tool and write its output to a file
-# 2. Pass to lrv
-lrv --phab-mcp-comments /tmp/phab.md ...
 ```
 
 ## Behavior
