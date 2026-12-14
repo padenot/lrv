@@ -1525,7 +1525,9 @@ async fn events(
                 .to_string(),
         ))
     });
-    Sse::new(stream.merge(presence)).keep_alive(KeepAlive::default())
+    // After a network change, Firefox closes connections that receive nothing within
+    // a few seconds, and its EventSource then gives up for good.
+    Sse::new(stream.merge(presence)).keep_alive(KeepAlive::new().interval(Duration::from_secs(2)))
 }
 
 async fn get_review_notes(State(state): State<AppState>) -> Json<Vec<ReviewNote>> {
