@@ -1043,6 +1043,12 @@ body {
   position: relative;
   z-index: 10;
 }
+@media (prefers-reduced-motion: reduce) {
+  #editor-container {
+    opacity: 1;
+    transition: none;
+  }
+}
 
 /* Cover while diff reloads so hideUnchangedRegions fold reflow is invisible.
    Always present at opacity 0; snaps to 1 on load start, fades out on reveal. */
