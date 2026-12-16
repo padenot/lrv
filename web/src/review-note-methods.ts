@@ -30,6 +30,71 @@ const REVIEW_NOTE_THREAD_GAP_PX = 6;
 /** Includes the summary's height and the vertical margins in app.css. */
 const DONE_THREAD_SUMMARY_PX = 32;
 
+const noteWidthTrackedEditors = new WeakSet<editor.ICodeEditor>();
+
+/** Keeps note zones, which Monaco makes as wide as the scrolled content, inside the visible pane. */
+function trackReviewNoteWidth(targetEditor: editor.ICodeEditor) {
+  if (noteWidthTrackedEditors.has(targetEditor)) {
+    return;
+  }
+  noteWidthTrackedEditors.add(targetEditor);
+  const update = () => {
+    const layout = targetEditor.getLayoutInfo();
+    const minimapLeft =
+      layout.minimap.minimapWidth > 0 && layout.minimap.minimapLeft > layout.contentLeft
+        ? layout.minimap.minimapLeft
+        : Infinity;
+    const right = Math.min(layout.width - layout.verticalScrollbarWidth, minimapLeft);
+    targetEditor
+      .getDomNode()
+      ?.style.setProperty(
+        '--review-note-zone-max-width',
+        `${Math.max(0, right - layout.contentLeft)}px`,
+      );
+  };
+  update();
+  targetEditor.onDidLayoutChange(update);
+}
+
+function canScrollToward(element: HTMLElement, deltaX: number, deltaY: number) {
+  const style = getComputedStyle(element);
+  const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scroll';
+  if (deltaY && scrolls(style.overflowY) && element.scrollHeight > element.clientHeight) {
+    const room =
+      deltaY < 0
+        ? element.scrollTop
+        : element.scrollHeight - element.clientHeight - element.scrollTop;
+    if (room >= 1) {
+      return true;
+    }
+  }
+  if (deltaX && scrolls(style.overflowX) && element.scrollWidth > element.clientWidth) {
+    const room =
+      deltaX < 0
+        ? element.scrollLeft
+        : element.scrollWidth - element.clientWidth - element.scrollLeft;
+    if (room >= 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Lets a note that can still scroll take the wheel instead of the editor behind it. */
+function keepWheelInScrollableNote(event: WheelEvent) {
+  const zone = event.currentTarget;
+  for (
+    let element = event.target instanceof HTMLElement ? event.target : null;
+    element && element !== zone;
+    element = element.parentElement
+  ) {
+    if (canScrollToward(element, event.deltaX, event.deltaY)) {
+      event.stopPropagation();
+      return;
+    }
+  }
+}
+
 export class ReviewNoteMethods {
   declare context: AppContext['context'];
   declare publishedNoteIds: Set<string>;
@@ -159,6 +224,7 @@ export class ReviewNoteMethods {
       return [];
     }
 
+    trackReviewNoteWidth(targetEditor);
     const maxLine = model.getLineCount();
     const newIds: string[] = [];
     targetEditor.changeViewZones((accessor) => {
@@ -169,6 +235,7 @@ export class ReviewNoteMethods {
           className: `review-note-zone review-note-zone-${note.side}`,
         });
         node.appendChild(note.node);
+        node.addEventListener('wheel', keepWheelInScrollableNote, { passive: true });
         const zone: editor.IViewZone = {
           afterLineNumber: line,
           domNode: node,

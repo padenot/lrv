@@ -216,6 +216,20 @@ test.describe('Review Workflow E2E', () => {
     expect(parseFloat(opacity)).toBeGreaterThan(0.99);
   });
 
+  test('editor container is visible with reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openApp(page);
+    await selectFile(page, 'file2.txt');
+    await expect(page.locator('.monaco-editor .view-line').first()).toBeAttached();
+    await expect
+      .poll(() =>
+        page
+          .locator('#editor-container')
+          .evaluate((el) => parseFloat(getComputedStyle(el).opacity)),
+      )
+      .toBeGreaterThan(0.99);
+  });
+
   for (const mode of ['file by file', 'stacked'] as const) {
     test(`switching files restores scroll position in ${mode} view`, async ({ page }) => {
       await stopServer();

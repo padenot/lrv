@@ -1045,9 +1045,12 @@ pub fn phabricator_token(base_url: &str) -> Result<String> {
     {
         return Ok(token);
     }
-    if let Some(token) =
-        dirs::home_dir().and_then(|home| arcrc_token(&home.join(".arcrc"), base_url))
-    {
+    // moz-phab and arc keep it in %APPDATA% on Windows.
+    #[cfg(windows)]
+    let arcrc_dir = dirs::config_dir();
+    #[cfg(not(windows))]
+    let arcrc_dir = dirs::home_dir();
+    if let Some(token) = arcrc_dir.and_then(|dir| arcrc_token(&dir.join(".arcrc"), base_url)) {
         return Ok(token);
     }
     anyhow::bail!(
