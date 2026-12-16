@@ -1216,6 +1216,7 @@ body {
   align-items: stretch;
   height: 100%;
   min-width: 0;
+  max-width: var(--review-note-zone-max-width, none);
   pointer-events: auto;
 }
 
