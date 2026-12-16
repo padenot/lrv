@@ -5,7 +5,7 @@ import { appendLinkifiedText } from './linkify';
 import { openModal } from './modal';
 import { MOD_KEY_LABEL } from './platform';
 import type { AppContext, CommitMessageDraft } from './types/app';
-import { buildCommentForm, type CommentFormAction } from './comment-form';
+import { buildCommentForm, errorText, type CommentFormAction } from './comment-form';
 import type { Discussion } from './discussions';
 import type { ReviewNote } from './review-notes';
 
@@ -231,8 +231,7 @@ export class CommitMethods {
                 try {
                   draft.body = await this.summarizeDiscussion(draft.discussion!);
                 } catch (err) {
-                  draft.error =
-                    err instanceof Error ? err.message : 'Failed to request a summary. Try again.';
+                  draft.error = errorText(err, 'Failed to request a summary. Try again.');
                 } finally {
                   delete draft.summarizing;
                   this.renderCommitMessagePanel();

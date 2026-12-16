@@ -345,7 +345,10 @@ test.describe('Series mode E2E', () => {
     await expect(page.locator('#commit-revision')).toContainText(
       'D123 · Needs Review · waiting on your review',
     );
+    await expect(fileTreeRow(page, 'alpha.txt')).toBeVisible();
     await page.locator('.series-commit').nth(0).click();
+    // The diff load rebuilds the strip and its jump button.
+    await expect(fileTreeRow(page, 'beta.txt')).toBeVisible();
     await page.locator('.series-waiting-jump').click();
     await expect(page.locator('.series-commit').nth(1)).toHaveClass(/active/);
     await page.evaluate(() =>
@@ -668,6 +671,10 @@ test.describe('Series mode E2E', () => {
       );
       await thread.locator('.discussion-convert-btn').click();
       await expect(form.locator('.summarize-btn')).toBeVisible();
+      fail = true;
+      await form.locator('.summarize-btn').click();
+      await expect(form.locator('.comment-error')).toHaveText('No agent is listening any more');
+      fail = false;
       await form.locator('.summarize-btn').click();
       await page.evaluate(() => {
         const app = (window as any).__APP;

@@ -179,7 +179,7 @@ Convert discussions to comments before Finish to keep them.
 
 ### Connect Agent
 
-Click **Connect Agent** beside Finish to start a local `claude` or `codex`
+Click **Agent** beside Finish to start a local `claude` or `codex`
 CLI (installed and authenticated on the server machine). Choose a provider and
 optionally a model and effort; empty fields use the CLI defaults. Once the agent
 is attached, **Request Review** in the commit bar asks it to review the current
