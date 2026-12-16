@@ -345,7 +345,10 @@ test.describe('Series mode E2E', () => {
     await expect(page.locator('#commit-revision')).toContainText(
       'D123 · Needs Review · waiting on your review',
     );
+    await expect(fileTreeRow(page, 'alpha.txt')).toBeVisible();
     await page.locator('.series-commit').nth(0).click();
+    // The diff load rebuilds the strip and its jump button.
+    await expect(fileTreeRow(page, 'beta.txt')).toBeVisible();
     await page.locator('.series-waiting-jump').click();
     await expect(page.locator('.series-commit').nth(1)).toHaveClass(/active/);
     await page.evaluate(() =>

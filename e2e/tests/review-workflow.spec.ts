@@ -1597,30 +1597,45 @@ test.describe('Review Workflow E2E', () => {
     expect(recovered.map((c) => c.body)).toEqual(['Recoverable from sqlite']);
   });
 
-  test('header controls have equal spacing and height', async ({ page }) => {
+  test('header controls align and the Agent split button has no internal gap', async ({ page }) => {
     await openApp(page);
-    const boxes = await page.evaluate(() => {
-      const ids = [
-        'help-btn',
-        'settings-btn',
-        'toggle-view',
-        'toggle-stacked',
-        'connect-agent',
-        'connect-agent-options',
-        'submit-lgtm',
-        'submit-review',
-      ];
-      return ids
-        .map((id) => document.getElementById(id)!.getBoundingClientRect())
-        .map((r) => ({ left: r.left, right: r.right, top: r.top, height: r.height }));
-    });
-    for (const [index, box] of boxes.entries()) {
-      expect(box.height).toBe(30);
-      expect(box.top).toBe(boxes[0]!.top);
-      if (index > 0) {
-        expect(box.left - boxes[index - 1]!.right).toBeCloseTo(4, 1);
-      }
+    const groups = [
+      'help-btn',
+      'settings-btn',
+      'toggle-view',
+      'toggle-stacked',
+      'agent-slot',
+      'submit-lgtm',
+      'submit-review',
+    ];
+    const agentButtons = ['connect-agent', 'connect-agent-options'] as const;
+    const controls = [...groups, ...agentButtons];
+    for (const id of controls) {
+      await expect(page.locator(`#${id}`)).toBeVisible();
     }
+    const boxes = await page.evaluate(
+      (ids) =>
+        Object.fromEntries(
+          ids.map((id) => {
+            const { left, right, top, height } = document
+              .getElementById(id)!
+              .getBoundingClientRect();
+            return [id, { left, right, top, height }];
+          }),
+        ),
+      controls,
+    );
+    const reference = boxes['submit-review'];
+    for (const id of controls) {
+      expect(boxes[id].top, `${id} top`).toBeCloseTo(reference.top, 1);
+      expect(boxes[id].height, `${id} height`).toBeCloseTo(reference.height, 1);
+    }
+    for (const [index, id] of groups.slice(1).entries()) {
+      const previous = groups[index]!;
+      expect(boxes[id].left - boxes[previous].right, `gap before ${id}`).toBeCloseTo(4, 1);
+    }
+    const [connect, options] = agentButtons;
+    expect(boxes[options].left - boxes[connect].right).toBeCloseTo(0, 1);
   });
 
   test('should open and save settings', async ({ page }) => {
