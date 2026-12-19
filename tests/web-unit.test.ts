@@ -7,6 +7,7 @@ import {
   saveCommentDraft,
   syncCommentDraftToServer,
 } from '../web/src/comment-draft-storage';
+import { detectLanguageFromPathAndContent, isPythonBuildFile } from '../web/src/language';
 
 const original: ReviewNote = {
   id: 'finding',
@@ -189,4 +190,24 @@ test('host notes group into threads that start with their first note', () => {
   ]);
   const ids = notes.getThreadsForFile('a.rs').map((thread) => thread.map((note) => note.id));
   assert.deepEqual(ids, [['a', 'a2', 'a3'], ['b', 'b2'], ['orphan']]);
+});
+
+test('Mozilla build files are highlighted as Python', () => {
+  for (const path of [
+    'moz.build',
+    'toolkit/library/rust/moz.build',
+    'toolkit/library/rust/gkrust-features.mozbuild',
+    'toolkit/moz.configure',
+    'build/moz.configure/toolchain.configure',
+  ]) {
+    assert.ok(isPythonBuildFile(path), path);
+    assert.equal(detectLanguageFromPathAndContent(path), 'python', path);
+  }
+});
+
+test('a bare configure script is not a Mozilla build file', () => {
+  for (const path of ['configure', 'js/src/configure', 'build/moz.configure/', 'mozbuild']) {
+    assert.ok(!isPythonBuildFile(path), path);
+  }
+  assert.equal(detectLanguageFromPathAndContent('configure', '#! /bin/sh\n'), 'shell');
 });

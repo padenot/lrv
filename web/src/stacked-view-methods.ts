@@ -26,6 +26,7 @@ import {
 } from './comments';
 import { fetchJSON } from './api';
 import type { ReviewNote } from './review-notes';
+import { isPythonBuildFile } from './language';
 import type { AppConfig, AppContext, DiffFile, DiffLine, Side } from './types/app';
 
 type StackedAnnotation =
@@ -98,6 +99,11 @@ function loadDiffsRuntime(): Promise<DiffsRuntime> {
     getOrCreateWorkerPoolSingleton: workerPool.getOrCreateWorkerPoolSingleton,
   }));
   return diffsRuntimePromise;
+}
+
+// @pierre/diffs infers the language from the file name and doesn't know these.
+function withLanguageOverride(metadata: FileDiffMetadata, path: string): FileDiffMetadata {
+  return isPythonBuildFile(path) ? { ...metadata, lang: 'python' } : metadata;
 }
 
 function createDiffsWorker() {
@@ -645,7 +651,7 @@ export class StackedViewMethods {
     };
 
     try {
-      return parseDiffFromFile(oldFile, newFile);
+      return withLanguageOverride(parseDiffFromFile(oldFile, newFile), file.path);
     } catch {
       return null;
     }
@@ -661,7 +667,7 @@ export class StackedViewMethods {
     const parsed = parsePatchFiles(this.toUnifiedPatch(file), {
       cacheKeyPrefix: `lrv:${this.fileCacheKey(file.path)}@${this.commitLoadGeneration}`,
     })[0]?.files[0];
-    return parsed ?? null;
+    return parsed ? withLanguageOverride(parsed, file.path) : null;
   }
 
   private buildHeaderMetadata(file: DiffFile): HTMLElement | null {

@@ -4,6 +4,15 @@ function globPatternToRegExp(pattern: string): RegExp {
   return new RegExp(`^${regexBody}$`, 'i');
 }
 
+// Mozilla's build system evaluates these files as Python. A bare `configure`
+// is usually an autoconf shell script, so only the suffix counts.
+export function isPythonBuildFile(path: string): boolean {
+  const baseName = (path.split(/[/\\]/).pop() ?? '').toLowerCase();
+  return (
+    baseName === 'moz.build' || baseName.endsWith('.mozbuild') || baseName.endsWith('.configure')
+  );
+}
+
 export function detectLanguageFromPathAndContent(path = '', content = ''): string {
   const normalizedPath = path.replace(/\\/g, '/').replace(/[?#].*$/, '');
   const baseName = normalizedPath.split('/').pop() || normalizedPath;
@@ -21,6 +30,9 @@ export function detectLanguageFromPathAndContent(path = '', content = ''): strin
   };
   if (fileNameMap[lowerBase]) {
     return fileNameMap[lowerBase];
+  }
+  if (isPythonBuildFile(lowerBase)) {
+    return 'python';
   }
 
   if (typeof monaco !== 'undefined' && monaco.languages.getLanguages) {
